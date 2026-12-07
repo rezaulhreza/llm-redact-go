@@ -172,6 +172,13 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		var encodingErr *encodingError
+		if errors.As(err, &encodingErr) {
+			writeGatewayError(recorder, http.StatusUnsupportedMediaType, encodingErr.Error(), "llm_redact_unsupported_encoding", state.format)
+
+			return
+		}
+
 		if errors.Is(err, errBodyTooLarge) {
 			writeGatewayError(recorder, http.StatusRequestEntityTooLarge, "the request body is larger than the gateway limit", "llm_redact_body_too_large", state.format)
 
@@ -216,16 +223,9 @@ func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) er
 		return err
 	}
 
-	data := original
-	compressed := strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip")
-
-	if compressed {
-		data, err = gunzipLimited(original, gateway.maxBody)
-		if err != nil {
-			// A compressed body that cannot be opened cannot be inspected, so
-			// the request is refused rather than passed through unchecked.
-			return err
-		}
+	data, err := decodeRequestBody(r.Header.Get("Content-Encoding"), original, gateway.maxBody)
+	if err != nil {
+		return err
 	}
 
 	rewritten, err := redactJSON(data, session)
@@ -263,23 +263,6 @@ func readLimited(body io.Reader, limit int64) ([]byte, error) {
 
 	if int64(len(data)) > limit {
 		return nil, errBodyTooLarge
-	}
-
-	return data, nil
-}
-
-// gunzipLimited opens a gzip body and applies the same limit.
-func gunzipLimited(compressed []byte, limit int64) ([]byte, error) {
-	reader, err := gzip.NewReader(bytes.NewReader(compressed))
-	if err != nil {
-		return nil, fmt.Errorf("gateway: opening gzip body: %w", err)
-	}
-
-	defer reader.Close() //nolint:errcheck // a read-only gzip stream has nothing to flush
-
-	data, err := readLimited(reader, limit)
-	if err != nil {
-		return nil, err
 	}
 
 	return data, nil
