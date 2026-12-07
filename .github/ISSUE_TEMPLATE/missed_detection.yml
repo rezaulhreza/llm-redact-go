@@ -1,0 +1,49 @@
+name: Missed detection
+description: Report a value that should have been redacted but stayed in the text
+labels: [missed detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        Never paste real personal data, a real card number or a real key. Use a
+        made-up value with the same shape. A report is public.
+
+        If the value reached a provider, a log or another person, the report is
+        a security report. Read
+        [SECURITY.md](https://github.com/rezaulhreza/llm-redact-go/blob/main/SECURITY.md)
+        and use private vulnerability reporting instead.
+
+  - type: input
+    id: kind
+    attributes:
+      label: Kind you expected
+      description: The kind that should have been applied, such as `email` or `br_cpf`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: input
+    attributes:
+      label: Text that held the value
+      description: The smallest text that shows the gap, with a made-up value.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Result
+      description: The text you got, and the text you expected. A finding from `llm-redact check` helps.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `llm-redact version`, or the commit you built.
+    validations:
+      required: true

@@ -1,0 +1,44 @@
+name: False positive
+description: Report a value that was redacted but should have stayed
+labels: [false positive]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        Use made-up text only. A report is public, so never paste a real
+        document, a real order number or a real identifier.
+
+  - type: input
+    id: kind
+    attributes:
+      label: Kind
+      description: The kind that was applied, such as `phone` or `us_ssn`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: input
+    attributes:
+      label: Text that was redacted
+      description: The smallest text that shows the fault, with made-up values.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Result
+      description: The redacted text you got, and the text you expected.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `llm-redact version`, or the commit you built.
+    validations:
+      required: true

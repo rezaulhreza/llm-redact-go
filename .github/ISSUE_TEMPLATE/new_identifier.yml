@@ -1,0 +1,56 @@
+name: New identifier
+description: Propose a national identifier or a document that the library does not find
+labels: [new identifier]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        Use a value from the official specification or a made-up value. Never
+        paste a real person's number. A report is public.
+
+  - type: input
+    id: country
+    attributes:
+      label: Country
+      placeholder: Portugal
+    validations:
+      required: true
+
+  - type: input
+    id: spec
+    attributes:
+      label: Official specification
+      description: Link the page from the issuing authority that defines the format and the check digit.
+      placeholder: https://example.gov/the-rule
+    validations:
+      required: true
+
+  - type: dropdown
+    id: check-digit
+    attributes:
+      label: Check digit
+      description: Does the format hold a check digit that a rule can validate?
+      options:
+        - Yes, and the specification states the rule
+        - No check digit, so the value needs a context word
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: sample
+    attributes:
+      label: Sample value
+      description: A value from the specification or a made-up value that passes the rule.
+      placeholder: 12345678 9
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: A context word that names the value in the local language, or other forms of the number.
+    validations:
+      required: false

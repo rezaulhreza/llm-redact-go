@@ -1,0 +1,60 @@
+name: Bug report
+description: Report a fault in the library, the proxy or the command
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        Never paste real personal data, a real card number, a real key or a real
+        identifier in a bug report. Replace every value with a made-up one that
+        still shows the fault. A report is public.
+
+        If a value leaked or a fault let data through, stop here and read
+        [SECURITY.md](https://github.com/rezaulhreza/llm-redact-go/blob/main/SECURITY.md).
+        Use private vulnerability reporting instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the fault and the result you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest input and config that show the fault, with made-up values only.
+      placeholder: |
+        1. Start the proxy with ...
+        2. Send this body ...
+        3. The reply holds ...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `llm-redact version`, or the commit you built.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Go version and operating system
+      placeholder: go1.25.0 on macOS 26.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the proxy log or the error. Check that it holds no real value.
+      render: text
+    validations:
+      required: false
