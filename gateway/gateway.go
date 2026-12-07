@@ -327,17 +327,17 @@ func (gateway *Gateway) modifyResponse(response *http.Response) error {
 	case media == "text/event-stream":
 		gateway.streamResponse(response, state.session)
 	case isJSONMedia(media):
-		gateway.restoreResponse(response, state.session)
+		return gateway.restoreResponse(response, state.session)
 	}
 
 	return nil
 }
 
 // restoreResponse applies Session.Restore to a buffered JSON reply.
-func (gateway *Gateway) restoreResponse(response *http.Response, session *redact.Session) {
+func (gateway *Gateway) restoreResponse(response *http.Response, session *redact.Session) error {
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return
+		return fmt.Errorf("gateway: reading reply: %w", err)
 	}
 
 	restored := restoreJSON(body, session)
@@ -345,6 +345,9 @@ func (gateway *Gateway) restoreResponse(response *http.Response, session *redact
 	response.ContentLength = int64(len(restored))
 	response.Header.Set("Content-Length", strconv.Itoa(len(restored)))
 	response.Header.Del("Transfer-Encoding")
+	response.TransferEncoding = nil
+
+	return nil
 }
 
 // streamResponse replaces a streamed reply with a reader that restores each
@@ -543,10 +546,31 @@ func writeBlocked(w http.ResponseWriter, format wireFormat, blocked *redact.Bloc
 		names[index] = kind.String()
 	}
 
-	message := "llm-redact blocked this request because it holds " + strings.Join(names, ", ") + "."
+	message := "llm-redact blocked this request."
+
+	switch len(names) {
+	case 0:
+	case 1:
+		message = "llm-redact blocked this request because it holds " + article(names[0]) + names[0] + "."
+	default:
+		message = "llm-redact blocked this request because it holds " + strings.Join(names, ", ") + "."
+	}
 
 	w.Header().Set("X-LLM-Redact", "blocked")
 	writeGatewayError(w, http.StatusBadRequest, message, "llm_redact_blocked", format)
+}
+
+// article returns "a" or "an" for a kind name.
+func article(name string) string {
+	if name == "" {
+		return "a "
+	}
+
+	if strings.ContainsRune("aeio", rune(name[0])) {
+		return "an "
+	}
+
+	return "a "
 }
 
 // wireFormat names the API shape of a request, which decides how a streamed

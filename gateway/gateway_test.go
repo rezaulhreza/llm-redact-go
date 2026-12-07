@@ -364,6 +364,42 @@ func TestGatewayBlocked(t *testing.T) {
 	}
 }
 
+func TestGatewayRedactsEveryEndpoint(t *testing.T) {
+	t.Parallel()
+
+	paths := []string{
+		"/local/v1/messages",
+		"/local/v1/messages/count_tokens",
+		"/local/v1/chat/completions",
+		"/local/v1/completions",
+		"/local/v1/responses",
+		"/local/v1/embeddings",
+	}
+
+	for _, path := range paths {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})
+			gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+			body := []byte(`{"input":"user@example.com","prompt":"user@example.com","messages":[{"content":"user@example.com"}]}`)
+			post(t, gateway.Client(), gateway.URL+path, "application/json", body)
+
+			sent := string(fake.lastCall(t).body)
+			if strings.Contains(sent, "user@example.com") {
+				t.Errorf("upstream body holds the address: %s", sent)
+			}
+
+			if !strings.Contains(sent, "[EMAIL_1]") {
+				t.Errorf("upstream body holds no label: %s", sent)
+			}
+		})
+	}
+}
+
 func TestGatewayNonJSONBodyPassesThrough(t *testing.T) {
 	t.Parallel()
 
