@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	neturl "net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -834,5 +836,147 @@ func TestGatewayLogsCountsWithoutValues(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Errorf("the log holds %q", secret)
 		}
+	}
+}
+
+func TestGatewayRedactsQuery(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	url := gateway.URL + "/anthropic/v1/messages?email=user%40example.com&beta=true&note=hello+world"
+	post(t, gateway.Client(), url, "application/json", []byte(`{}`))
+
+	call := fake.lastCall(t)
+
+	parsed, err := neturl.ParseQuery(call.query)
+	if err != nil {
+		t.Fatalf("ParseQuery(%q) error = %v", call.query, err)
+	}
+
+	if got := parsed.Get("email"); got != "[EMAIL_1]" {
+		t.Errorf("email = %q, want the label", got)
+	}
+
+	if got := parsed.Get("beta"); got != "true" {
+		t.Errorf("beta = %q, want true", got)
+	}
+
+	if got := parsed.Get("note"); got != "hello world" {
+		t.Errorf("note = %q, want hello world", got)
+	}
+
+	if strings.Contains(call.query, "user%40example.com") || strings.Contains(call.query, "user@example.com") {
+		t.Errorf("upstream query holds the address: %s", call.query)
+	}
+}
+
+func TestGatewayBlocksQuery(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy().Block(redact.GitHubToken), map[string]string{"anthropic": fake.server.URL})
+
+	url := gateway.URL + "/anthropic/v1/messages?token=" + githubToken
+	response, _ := post(t, gateway.Client(), url, "application/json", []byte(`{}`))
+
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", response.StatusCode)
+	}
+
+	if fake.callCount() != 0 {
+		t.Error("the upstream was called for a blocked query")
+	}
+}
+
+func TestGatewayKeepsUnchangedQueryBytes(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	const query = "a=%2F&b=hello+world"
+	post(t, gateway.Client(), gateway.URL+"/anthropic/v1/messages?"+query, "application/json", []byte(`{}`))
+
+	if got := fake.lastCall(t).query; got != query {
+		t.Errorf("upstream query = %q, want the original bytes %q", got, query)
+	}
+}
+
+func TestGatewayErrorLogUsesConfigLogger(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	proxy, err := New(Config{
+		Upstreams: map[string]string{"a": "https://example.com"},
+		Policy:    redact.NewPolicy(),
+		Logger:    slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	proxy.proxy.ErrorLog.Print("proxy failed")
+
+	var line map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+		t.Fatalf("Unmarshal() error = %v, log = %q", err, logs.String())
+	}
+
+	if line["level"] != "DEBUG" {
+		t.Errorf("level = %v, want DEBUG", line["level"])
+	}
+
+	if message, _ := line["msg"].(string); !strings.Contains(message, "proxy failed") {
+		t.Errorf("message = %v, want the proxy error", line["msg"])
+	}
+}
+
+func TestGatewayErrorLogDiscardsWithoutLogger(t *testing.T) {
+	t.Parallel()
+
+	proxy, err := New(Config{
+		Upstreams: map[string]string{"a": "https://example.com"},
+		Policy:    redact.NewPolicy(),
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	if proxy.proxy.ErrorLog == nil {
+		t.Fatal("ErrorLog = nil, want a discarding logger")
+	}
+
+	if proxy.proxy.ErrorLog.Writer() != io.Discard {
+		t.Error("ErrorLog writes somewhere, want a discard")
+	}
+}
+
+func TestRewriteRequestWithoutState(t *testing.T) {
+	t.Parallel()
+
+	proxy, err := New(Config{
+		Upstreams: map[string]string{"a": "https://example.com"},
+		Policy:    redact.NewPolicy(),
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "https://elsewhere.example/path", nil)
+	proxyRequest := &httputil.ProxyRequest{In: request, Out: request}
+
+	proxy.rewriteRequest(proxyRequest)
+
+	if proxyRequest.Out.URL.Scheme != "" || proxyRequest.Out.URL.Host != "" {
+		t.Errorf("out URL = %s, want an empty URL so the transport fails", proxyRequest.Out.URL)
 	}
 }

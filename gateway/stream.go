@@ -143,11 +143,12 @@ func (stream *streamReader) flushBlock() []byte {
 	copy(lines, stream.block)
 
 	for index, line := range stream.block {
-		if !isDataLine(line) {
+		trimmed := strings.TrimRight(line, "\r\n")
+		if !isDataLine(trimmed) {
 			continue
 		}
 
-		changedBefore, changedAfter, changed := stream.transformDataLine(line)
+		changedBefore, changedAfter, changed := stream.transformDataLine(line, trimmed)
 		before = append(before, changedBefore...)
 		after = append(after, changedAfter...)
 		lines[index] = changed
@@ -173,8 +174,7 @@ func (stream *streamReader) flushBlock() []byte {
 
 // transformDataLine transforms one data line and returns the events to send
 // before and after it, plus the line itself.
-func (stream *streamReader) transformDataLine(line string) (before, after []string, changed string) {
-	trimmed := strings.TrimRight(line, "\r\n")
+func (stream *streamReader) transformDataLine(line, trimmed string) (before, after []string, changed string) {
 	ending := line[len(trimmed):]
 	payload := strings.TrimPrefix(trimmed, "data:")
 	payload = strings.TrimPrefix(payload, " ")
@@ -238,9 +238,9 @@ func (stream *streamReader) innerJSONNodes(root *jsonNode) map[*jsonNode]bool {
 	return map[*jsonNode]bool{delta: true}
 }
 
-// isDataLine reports whether a line carries event data.
-func isDataLine(line string) bool {
-	return strings.HasPrefix(strings.TrimRight(line, "\r\n"), "data:")
+// isDataLine reports whether a trimmed line carries event data.
+func isDataLine(trimmed string) bool {
+	return strings.HasPrefix(trimmed, "data:")
 }
 
 // streamRestorer restores one stream of fragments.

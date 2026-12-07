@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -99,9 +100,21 @@ func New(cfg Config) (*Gateway, error) {
 		// A streamed reply is forwarded as it arrives, because a client such
 		// as Claude Code stalls when events are held back.
 		FlushInterval: -1,
+		ErrorLog:      proxyErrorLogger(cfg.Logger),
 	}
 
 	return gateway, nil
+}
+
+// proxyErrorLogger sends the proxy's own errors to the config logger at
+// Debug. With no logger they are discarded, never written to the standard
+// logger.
+func proxyErrorLogger(logger *slog.Logger) *log.Logger {
+	if logger == nil {
+		return log.New(io.Discard, "", 0)
+	}
+
+	return slog.NewLogLogger(logger.Handler(), slog.LevelDebug)
 }
 
 // parseOrigin checks one upstream and returns it. A credential in the URL is
@@ -170,7 +183,7 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r = r.WithContext(context.WithValue(r.Context(), stateKey{}, state))
 
-	if err := gateway.prepareBody(r, session); err != nil {
+	if err := gateway.prepareRequest(r, session); err != nil {
 		var blocked *redact.BlockedError
 		if errors.As(err, &blocked) {
 			writeBlocked(recorder, state.format, blocked)
@@ -217,6 +230,16 @@ type requestState struct {
 // stateKey is the context key of the request state. The type is unexported,
 // so no other package can collide with it.
 type stateKey struct{}
+
+// prepareRequest redacts the query values and the body before the upstream
+// sees either.
+func (gateway *Gateway) prepareRequest(r *http.Request, session *redact.Session) error {
+	if err := redactQuery(r, session); err != nil {
+		return err
+	}
+
+	return gateway.prepareBody(r, session)
+}
 
 // prepareBody reads the request body, redacts what it can inspect, and
 // replaces the body with an uncompressed result. A body that the gateway
@@ -343,6 +366,10 @@ var errBodyTooLarge = errors.New("gateway: request body too large")
 func (gateway *Gateway) rewriteRequest(proxyRequest *httputil.ProxyRequest) {
 	state, ok := proxyRequest.In.Context().Value(stateKey{}).(*requestState)
 	if !ok {
+		// Leave an empty URL, so the transport fails and the error handler
+		// answers. Forwarding would send the request to the client's URL.
+		proxyRequest.Out.URL = &url.URL{}
+
 		return
 	}
 
@@ -468,12 +495,9 @@ func (writer *statusWriter) WriteHeader(status int) {
 	writer.ResponseWriter.WriteHeader(status)
 }
 
-// Write records an implicit 200 and passes the bytes on.
+// Write passes the bytes on. The status is already 200 unless a handler
+// wrote another one.
 func (writer *statusWriter) Write(data []byte) (int, error) {
-	if writer.status == 0 {
-		writer.status = http.StatusOK
-	}
-
 	return writer.ResponseWriter.Write(data)
 }
 
