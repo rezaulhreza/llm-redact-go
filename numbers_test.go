@@ -46,7 +46,9 @@ func TestRunsIn(t *testing.T) {
 func TestWindowsPrefersTheLongestGroup(t *testing.T) {
 	t.Parallel()
 
-	tokens := tokensOf(wordsIn("1 2 3 4"))
+	const digits = "1 2 3 4"
+
+	tokens := tokensOf(digits, wordsIn(digits))
 
 	found := windows(tokens, 2, 4, func(string, int) bool { return true })
 	if len(found) != 1 {
@@ -63,13 +65,15 @@ func TestWindowsPrefersTheLongestGroup(t *testing.T) {
 func TestWordsInCountsLettersAndDigits(t *testing.T) {
 	t.Parallel()
 
-	words := wordsIn("send [EMAIL_1] to AB123")
+	const input = "send [EMAIL_1] to AB123"
+
+	words := wordsIn(input)
 	if len(words) != 4 {
 		t.Fatalf("got %d words, want 4", len(words))
 	}
 
-	if words[1].lower != "email_1" {
-		t.Errorf("second word is %q, want email_1", words[1].lower)
+	if got := input[words[1].start:words[1].end]; got != "EMAIL_1" {
+		t.Errorf("second word is %q, want EMAIL_1", got)
 	}
 }
 

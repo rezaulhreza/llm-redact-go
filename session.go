@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"bytes"
 	"maps"
 	"slices"
 	"strings"
@@ -145,14 +146,25 @@ func Contains(text string, kinds ...Kind) bool {
 // card number in a reply is not taken for a security code. Phone numbers and
 // postcodes go last, because their formats are the loosest.
 func (st *scan) run() {
+	// Each detector starts a new stage, which lets the turns rebuild their
+	// masked text once for the stage rather than once for each value.
+	st.beginStage()
 	st.secrets()
+	st.beginStage()
 	st.emails()
+	st.beginStage()
 	st.ibans()
+	st.beginStage()
 	st.cardNumbers()
+	st.beginStage()
 	st.nationalIDs()
+	st.beginStage()
 	st.travelDocuments()
+	st.beginStage()
 	st.askedFor()
+	st.beginStage()
 	st.phones()
+	st.beginStage()
 	st.postcodes()
 }
 
@@ -170,13 +182,25 @@ type scan struct {
 	originals map[string]string
 	findings  []turnFinding
 	blocked   []Kind
+	// stage counts the detectors that have run. A turn keeps a copy of its
+	// masked text for the whole of one stage, so a detector converts the
+	// bytes to a string once instead of once per value it finds.
+	stage int
 }
 
 // scanTurn is one turn of the conversation.
 type scanTurn struct {
-	text         string
-	work         []byte
-	replacements []replacement
+	text          string
+	work          []byte
+	replacements  []replacement
+	snapshot      string
+	snapshotStage int
+	runs          []run
+	runsReady     bool
+	mixed         []word
+	mixedReady    bool
+	mixedStale    bool
+	facts         *analysis
 }
 
 // replacement is one label written over one span of a turn.
@@ -214,15 +238,76 @@ func newScan(policy *Policy, turns []string, labels map[Kind]map[string]int, ori
 	return st
 }
 
+// beginStage starts a detector. Each turn keeps one copy of its masked text
+// for the stage, because a detector reads the text many times and a copy per
+// read costs more than the match itself.
+func (st *scan) beginStage() {
+	st.stage++
+}
+
+// mixedWordsOf returns the words of a turn that hold a letter and a digit,
+// built once and rebuilt after a value is masked.
+func (st *scan) mixedWordsOf(turn int) []word {
+	t := &st.turns[turn]
+	if !t.mixedReady || t.mixedStale {
+		t.mixed = mixedWords(st.masked(turn))
+		t.mixedReady, t.mixedStale = true, false
+	}
+
+	return t.mixed
+}
+
 // masked returns a turn with every claimed value replaced by a '#'. A '#'
 // ends a run of numbers and does not match a letter, so it separates a
 // claimed value from the text around it.
 func (st *scan) masked(turn int) string {
-	return string(st.turns[turn].work)
+	t := &st.turns[turn]
+	if t.snapshotStage != st.stage {
+		t.snapshot = string(t.work)
+		t.snapshotStage = st.stage
+	}
+
+	return t.snapshot
 }
 
-// mask marks [start,end) of a turn as spoken for.
+// runsOf returns the number runs of a turn. The runs are shared by the card,
+// national and phone detectors, and are built again only after a value is
+// masked.
+func (st *scan) runsOf(turn int) []run {
+	t := &st.turns[turn]
+	if !t.runsReady {
+		t.runs = runsIn(t.text)
+		t.runsReady = true
+	}
+
+	return t.runs
+}
+
+// factsOf returns the words and flags of a turn, which one scan collects for
+// every detector.
+func (st *scan) factsOf(turn int) *analysis {
+	t := &st.turns[turn]
+	if t.facts == nil {
+		t.facts = analyse(t.text)
+	}
+
+	return t.facts
+}
+
+// hasNumbers reports whether a turn can hold a number at all, either as
+// digits or as words. A text without numbers skips the number detectors.
+func (st *scan) hasNumbers(turn int) bool {
+	facts := st.factsOf(turn)
+	return facts.hasDigit || facts.has(keywordNumberWord)
+}
+
+// mask marks [start,end) of a turn as spoken for. The word and run lists of
+// the turn are rebuilt when a detector next asks for them, because a value
+// that is masked ends the run it was part of.
 func (st *scan) mask(turn, start, end int) {
+	turnState := &st.turns[turn]
+	turnState.mixedStale = true
+
 	for index := start; index < end; index++ {
 		st.turns[turn].work[index] = '#'
 	}
@@ -257,8 +342,14 @@ func (st *scan) plan(kind Kind, value string) (Action, string) {
 	return Mask, st.label(kind, value)
 }
 
-// claim records one value at [start,end) of a turn.
+// claim records one value at [start,end) of a turn. A span that a detector
+// earlier in the same stage already wrote is skipped, because the detector
+// read the text as it was when the stage began.
 func (st *scan) claim(turn, start, end int, kind Kind, value string) {
+	if st.claimed(turn, start, end) {
+		return
+	}
+
 	action, label := st.plan(kind, value)
 	st.place(turn, start, end, kind, action, label)
 
@@ -270,6 +361,10 @@ func (st *scan) claim(turn, start, end int, kind Kind, value string) {
 // place records one span of a value. A value that spans several turns gives
 // one call per turn.
 func (st *scan) place(turn, start, end int, kind Kind, action Action, label string) {
+	if st.claimed(turn, start, end) {
+		return
+	}
+
 	st.mask(turn, start, end)
 
 	if action == Allow {
@@ -323,6 +418,12 @@ func (st *scan) wroteLabelIn(kind Kind, text string) bool {
 	}
 
 	return false
+}
+
+// claimed reports whether any byte of a span already carries a mask, which
+// means another detector found the same text in this stage.
+func (st *scan) claimed(turn, start, end int) bool {
+	return bytes.IndexByte(st.turns[turn].work[start:end], '#') >= 0
 }
 
 // remember keeps the text that Restore puts back for a label.

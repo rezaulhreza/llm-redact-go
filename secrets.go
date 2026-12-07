@@ -65,6 +65,12 @@ type secretPattern struct {
 	expr   *regexp.Regexp
 	group  int
 	accept func(string) bool
+	// gates are the words that must appear before the pattern is worth
+	// running. A token has a fixed prefix, so its gate is that prefix.
+	gates []keyword
+	// window is how far after a gate the pattern is tried. A token sits
+	// right at its prefix, and a PEM block needs room for the body.
+	window int
 }
 
 // secretPatterns lists the formats in the order they are applied. A format
@@ -72,23 +78,28 @@ type secretPattern struct {
 // of a secret is masked as soon as it is found. The generic rule comes last
 // for the same reason.
 var secretPatterns = []secretPattern{
-	{kind: PrivateKey, expr: privateKeyPattern},
-	{kind: AWSAccessKey, expr: awsAccessKeyPattern},
-	{kind: GitHubToken, expr: githubTokenPattern},
-	{kind: GitLabToken, expr: gitlabTokenPattern},
-	{kind: AnthropicKey, expr: anthropicKeyPattern},
-	{kind: OpenAIKey, expr: openAIKeyPattern},
-	{kind: StripeKey, expr: stripeKeyPattern},
-	{kind: SlackToken, expr: slackTokenPattern},
-	{kind: GoogleAPIKey, expr: googleAPIKeyPattern},
-	{kind: JWT, expr: jwtPattern},
-	{kind: GenericSecret, expr: genericSecretPattern, group: 1, accept: looksLikeSecret},
+	{kind: PrivateKey, expr: privateKeyPattern, gates: []keyword{keywordPrivateKey}, window: 8192},
+	{kind: AWSAccessKey, expr: awsAccessKeyPattern, gates: []keyword{keywordAWSKey}},
+	{kind: GitHubToken, expr: githubTokenPattern, gates: []keyword{keywordGitHub}},
+	{kind: GitLabToken, expr: gitlabTokenPattern, gates: []keyword{keywordGitLab}},
+	{kind: AnthropicKey, expr: anthropicKeyPattern, gates: []keyword{keywordSK}},
+	{kind: OpenAIKey, expr: openAIKeyPattern, gates: []keyword{keywordSK}},
+	{kind: StripeKey, expr: stripeKeyPattern, gates: []keyword{keywordSK, keywordStripe}},
+	{kind: SlackToken, expr: slackTokenPattern, gates: []keyword{keywordSlack}},
+	{kind: GoogleAPIKey, expr: googleAPIKeyPattern, gates: []keyword{keywordGoogleKey}},
+	{kind: JWT, expr: jwtPattern, gates: []keyword{keywordJWT}},
+	{kind: GenericSecret, expr: genericSecretPattern, group: 1, accept: looksLikeSecret, gates: []keyword{keywordPassword, keywordSecretWord, keywordAPIKey, keywordAccessKey, keywordAuthToken, keywordClientSecret, keywordToken}},
 }
 
 // secrets finds credentials and keys in every turn.
 func (st *scan) secrets() {
 	for turn := range st.turns {
+		facts := st.factsOf(turn)
 		for _, pattern := range secretPatterns {
+			if !facts.anyOf(pattern.gates) {
+				continue
+			}
+
 			st.findSecrets(turn, pattern)
 		}
 	}
@@ -98,7 +109,33 @@ func (st *scan) secrets() {
 // each pattern, because a value found by an earlier pattern is masked.
 func (st *scan) findSecrets(turn int, pattern secretPattern) {
 	text := st.masked(turn)
-	for _, match := range pattern.expr.FindAllStringSubmatchIndex(text, -1) {
+	facts := st.factsOf(turn)
+
+	window := pattern.window
+	if window == 0 {
+		window = 160
+	}
+
+	for _, gate := range pattern.gates {
+		if !facts.has(gate) {
+			continue
+		}
+
+		for _, at := range facts.offsets(gate) {
+			st.matchSecret(turn, text, max(0, at-8), min(len(text), at+window), pattern)
+		}
+	}
+}
+
+// matchSecret tries one pattern on one window of a turn.
+func (st *scan) matchSecret(turn int, text string, from, to int, pattern secretPattern) {
+	if from >= to {
+		return
+	}
+
+	window := text[from:to]
+
+	for _, match := range pattern.expr.FindAllStringSubmatchIndex(window, -1) {
 		start, end := match[0], match[1]
 		if pattern.group > 0 {
 			start, end = match[2*pattern.group], match[2*pattern.group+1]
@@ -107,12 +144,12 @@ func (st *scan) findSecrets(turn int, pattern secretPattern) {
 			}
 		}
 
-		value := text[start:end]
+		value := window[start:end]
 		if pattern.accept != nil && !pattern.accept(value) {
 			continue
 		}
 
-		st.claim(turn, start, end, pattern.kind, value)
+		st.claim(turn, from+start, from+end, pattern.kind, value)
 	}
 }
 

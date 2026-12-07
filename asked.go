@@ -25,6 +25,10 @@ type request struct {
 	kind     Kind
 	question *regexp.Regexp
 	finders  []finder
+	// gates are the words that must appear before the question is worth
+	// looking for. They are the same words as the question, shortened to the
+	// prefix that sets them apart.
+	gates []keyword
 }
 
 // How far after a question this package looks for the answer, and how much of
@@ -46,7 +50,8 @@ const dayPattern = `(?:\b[0-9]{1,2}(?:st|nd|rd|th)?\b|\b(?:(?:twenty|thirty)[\s-
 // so each kind appears once.
 var requests = []request{
 	{
-		kind: CardSecurityCode,
+		kind:  CardSecurityCode,
+		gates: []keyword{keywordSecurityCode, keywordCVV},
 		// "security code", "CVV", "CVC", "three-digit code", "digits on the
 		// back".
 		question: regexp.MustCompile(`(?i)\b(?:security\s+code|cvv2?|cvc2?|cv2|card\s+verification|(?:three|3|four|4)[\s-]digit\s+code|digits\s+on\s+the\s+back)\b`),
@@ -55,7 +60,8 @@ var requests = []request{
 		finders: []finder{runOf(3, 4)},
 	},
 	{
-		kind: CardExpiry,
+		kind:  CardExpiry,
+		gates: []keyword{keywordExpiry},
 		// "expiry", "expiration", "card expires", "valid until".
 		question: regexp.MustCompile(`(?i)\b(?:expiry|expiration|card\s+expires|valid\s+(?:until|thru|through))\b`),
 		finders: []finder{
@@ -69,19 +75,22 @@ var requests = []request{
 		},
 	},
 	{
-		kind: SortCode,
+		kind:  SortCode,
+		gates: []keyword{keywordSortCode},
 		// "sort code", the six digits of a UK bank branch.
 		question: regexp.MustCompile(`(?i)\bsort[\s-]?code\b`),
 		finders:  []finder{runOf(6, 6)},
 	},
 	{
-		kind: AccountNumber,
+		kind:  AccountNumber,
+		gates: []keyword{keywordAccount},
 		// "account number" or "acc no", six to twelve digits.
 		question: regexp.MustCompile(`(?i)\b(?:account\s+(?:number|no)|acc\s+no)\b`),
 		finders:  []finder{runOf(6, 12)},
 	},
 	{
-		kind: Email,
+		kind:  Email,
+		gates: []keyword{keywordEmail},
 		// "email", "e-mail", "email address". A typed address needs no
 		// question, but speech-to-text writes an address as words, and words
 		// such as "at" and "dot" also appear in ordinary speech. The words
@@ -90,7 +99,8 @@ var requests = []request{
 		finders:  []finder{spokenEmailFinder},
 	},
 	{
-		kind: DateOfBirth,
+		kind:  DateOfBirth,
+		gates: []keyword{keywordBirth, keywordDob},
 		// "date of birth", "DOB", "born on".
 		question: regexp.MustCompile(`(?i)\b(?:date\s+of\s+birth|d\.?o\.?b|born\s+on)\b`),
 		finders: []finder{
@@ -108,21 +118,21 @@ var requests = []request{
 	// number. A question names the kind, and the reply in the next turn is
 	// the value. Each finder applies the country's check, so a number that
 	// fails its check is not taken for an identifier.
-	{kind: USSocialSecurity, question: usSocialSecurityContext, finders: []finder{checkedRunOf(9, 9, usSocialSecurityValid)}},
-	{kind: USITIN, question: usITINContext, finders: []finder{checkedRunOf(9, 9, usITINValid)}},
-	{kind: USEmployerID, question: usEmployerIDContext, finders: []finder{checkedRunOf(9, 9, usEmployerIDValid)}},
-	{kind: CanadaSIN, question: canadaSINContext, finders: []finder{checkedRunOf(9, 9, canadaSINValid)}},
-	{kind: GermanyTaxID, question: germanyTaxIDContext, finders: []finder{checkedRunOf(11, 11, germanyTaxIDValid)}},
-	{kind: FranceSocialSecurity, question: franceNIRContext, finders: []finder{checkedRunOf(15, 15, franceNIRValid)}},
-	{kind: NetherlandsBSN, question: netherlandsBSNContext, finders: []finder{checkedRunOf(9, 9, netherlandsBSNValid)}},
-	{kind: PolandPESEL, question: polandPESELContext, finders: []finder{checkedRunOf(11, 11, polandPESELValid)}},
-	{kind: SwedenPersonalNumber, question: swedenPersonalNumberContext, finders: []finder{checkedRunOf(10, 12, swedenPersonalNumberValid)}},
-	{kind: BelgiumNationalNumber, question: belgiumNationalNumberContext, finders: []finder{checkedRunOf(11, 11, belgiumNationalNumberValid)}},
-	{kind: AustraliaTFN, question: australiaTFNContext, finders: []finder{checkedRunOf(8, 9, australiaTFNValid)}},
-	{kind: AustraliaMedicare, question: australiaMedicareContext, finders: []finder{checkedRunOf(10, 11, australiaMedicareValid)}},
-	{kind: IndiaAadhaar, question: indiaAadhaarContext, finders: []finder{checkedRunOf(12, 12, indiaAadhaarValid)}},
-	{kind: BrazilCPF, question: brazilCPFContext, finders: []finder{checkedRunOf(11, 11, brazilCPFValid)}},
-	{kind: Passport, question: passportContext, finders: []finder{passportFinder}},
+	{kind: USSocialSecurity, gates: []keyword{keywordSSN, keywordSocial, keywordTaxpayer}, question: usSocialSecurityContext, finders: []finder{checkedRunOf(9, 9, usSocialSecurityValid)}},
+	{kind: USITIN, gates: []keyword{keywordITIN, keywordTaxpayer}, question: usITINContext, finders: []finder{checkedRunOf(9, 9, usITINValid)}},
+	{kind: USEmployerID, gates: []keyword{keywordEIN, keywordEmployer, keywordFederal}, question: usEmployerIDContext, finders: []finder{checkedRunOf(9, 9, usEmployerIDValid)}},
+	{kind: CanadaSIN, gates: []keyword{keywordSIN, keywordSocial, keywordAssurance}, question: canadaSINContext, finders: []finder{checkedRunOf(9, 9, canadaSINValid)}},
+	{kind: GermanyTaxID, gates: []keyword{keywordSteuer, keywordIdentifikation, keywordTaxID}, question: germanyTaxIDContext, finders: []finder{checkedRunOf(11, 11, germanyTaxIDValid)}},
+	{kind: FranceSocialSecurity, gates: []keyword{keywordNIR, keywordSecurite, keywordAssurance, keywordVitale}, question: franceNIRContext, finders: []finder{checkedRunOf(15, 15, franceNIRValid)}},
+	{kind: NetherlandsBSN, gates: []keyword{keywordBSN, keywordBurgerservice, keywordSofi}, question: netherlandsBSNContext, finders: []finder{checkedRunOf(9, 9, netherlandsBSNValid)}},
+	{kind: PolandPESEL, gates: []keyword{keywordPESEL}, question: polandPESELContext, finders: []finder{checkedRunOf(11, 11, polandPESELValid)}},
+	{kind: SwedenPersonalNumber, gates: []keyword{keywordPersonnummer, keywordSamordning}, question: swedenPersonalNumberContext, finders: []finder{checkedRunOf(10, 12, swedenPersonalNumberValid)}},
+	{kind: BelgiumNationalNumber, gates: []keyword{keywordRijks, keywordRegistre, keywordNationalNumber}, question: belgiumNationalNumberContext, finders: []finder{checkedRunOf(11, 11, belgiumNationalNumberValid)}},
+	{kind: AustraliaTFN, gates: []keyword{keywordTFN, keywordTaxFile}, question: australiaTFNContext, finders: []finder{checkedRunOf(8, 9, australiaTFNValid)}},
+	{kind: AustraliaMedicare, gates: []keyword{keywordMedicare}, question: australiaMedicareContext, finders: []finder{checkedRunOf(10, 11, australiaMedicareValid)}},
+	{kind: IndiaAadhaar, gates: []keyword{keywordAadhaar, keywordAadhar, keywordUIDAI}, question: indiaAadhaarContext, finders: []finder{checkedRunOf(12, 12, indiaAadhaarValid)}},
+	{kind: BrazilCPF, gates: []keyword{keywordCPF}, question: brazilCPFContext, finders: []finder{checkedRunOf(11, 11, brazilCPFValid)}},
+	{kind: Passport, gates: []keyword{keywordPassport, keywordReisepass, keywordPasseport, keywordPasaporte, keywordPassaporto, keywordPaspoort, keywordPaszport}, question: passportContext, finders: []finder{passportFinder}},
 }
 
 // runOf finds the first run with between minimum and maximum digits.
@@ -216,6 +226,10 @@ func matchOf(pattern string, rule year) finder {
 func (st *scan) askedFor() {
 	for _, asked := range requests {
 		for turn := range st.turns {
+			if !st.factsOf(turn).anyOf(asked.gates) {
+				continue
+			}
+
 			st.askedInTurn(asked, turn)
 		}
 	}

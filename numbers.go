@@ -49,60 +49,174 @@ type run struct {
 // so "AB123", and the "1" inside a "[CARD_NUMBER_1]" label, are not numbers.
 type word struct {
 	start, end int
-	lower      string
 }
 
-// isWordCharacter reports whether a character belongs inside a word.
-func isWordCharacter(character rune) bool {
-	return unicode.IsLetter(character) || unicode.IsDigit(character) || character == '_'
+// maxKeywordWord is the length of the longest number word, "seventeen". A
+// longer word cannot be one, so its case is never folded.
+const maxKeywordWord = 9
+
+// folded copies a word into buf with ASCII letters folded to lower case. It
+// returns nil for a word that is too long to be a keyword. The result is only
+// valid until the next call with the same buffer, which keeps the scan free of
+// allocations.
+func folded(text string, each word, buf *[maxKeywordWord]byte) []byte {
+	length := each.end - each.start
+	if length > maxKeywordWord {
+		return nil
+	}
+
+	for index := range length {
+		character := text[each.start+index]
+		if character >= 'A' && character <= 'Z' {
+			character += 'a' - 'A'
+		}
+
+		buf[index] = character
+	}
+
+	return buf[:length]
+}
+
+// wordCharacters marks the bytes that belong inside a word. Bytes from 128 up
+// are part of a multi-byte character, which counts as a word character. A
+// table keeps the scan of a large text to one array read per byte.
+var wordCharacters = func() [256]bool {
+	var table [256]bool
+
+	for character := range 128 {
+		switch {
+		case character >= '0' && character <= '9',
+			character >= 'a' && character <= 'z',
+			character >= 'A' && character <= 'Z',
+			character == '_':
+			table[character] = true
+		}
+	}
+
+	for character := 128; character < 256; character++ {
+		table[character] = true
+	}
+
+	return table
+}()
+
+// isWordCharacter reports whether a byte belongs inside a word.
+func isWordCharacter(character byte) bool {
+	return wordCharacters[character]
 }
 
 // wordsIn returns every word in text, in order.
 func wordsIn(text string) []word {
-	var words []word
-
+	words := make([]word, 0, len(text)/6)
 	start := -1
 
-	for offset, character := range text {
-		inside := isWordCharacter(character)
+	for offset := range len(text) {
+		inside := isWordCharacter(text[offset])
 		switch {
 		case inside && start < 0:
 			start = offset
 		case !inside && start >= 0:
-			words = append(words, word{start: start, end: offset, lower: strings.ToLower(text[start:offset])})
+			words = append(words, word{start: start, end: offset})
 			start = -1
 		}
 	}
 
 	if start >= 0 {
-		words = append(words, word{start: start, end: len(text), lower: strings.ToLower(text[start:])})
+		words = append(words, word{start: start, end: len(text)})
 	}
 
 	return words
 }
 
-// isNumberWord reports whether a word can be part of a run.
-func isNumberWord(lower string) bool {
-	if isASCIIDigits(lower) {
+// mixedWords returns the words of text that hold both a letter and a digit,
+// which is the shape of a passport number, a fiscal code and the first word of
+// a postcode. Only those words are kept, so no list of every word is built.
+func mixedWords(text string) []word {
+	var mixed []word
+
+	start := -1
+
+	for offset := range len(text) {
+		if !isWordCharacter(text[offset]) {
+			if start >= 0 {
+				if hasLetterAndDigit(text[start:offset]) {
+					mixed = append(mixed, word{start: start, end: offset})
+				}
+
+				start = -1
+			}
+
+			continue
+		}
+
+		if start < 0 {
+			start = offset
+		}
+	}
+
+	if start >= 0 && hasLetterAndDigit(text[start:]) {
+		mixed = append(mixed, word{start: start, end: len(text)})
+	}
+
+	return mixed
+}
+
+// isNumberWord reports whether a word can be part of a run. A word of digits
+// is one whatever its length. A spoken word is folded first, and only a word
+// no longer than the longest number word is folded at all.
+func isNumberWord(text string, each word, buf *[maxKeywordWord]byte) bool {
+	first := text[each.start]
+	if !couldStartNumberWord(first) {
+		return false
+	}
+
+	if isASCIIDigits(text[each.start:each.end]) {
 		return true
 	}
 
-	_, unit := unitWords[lower]
-	_, teen := teenWords[lower]
-	_, tens := tensWords[lower]
-	_, repeat := repeatWords[lower]
+	key := folded(text, each, buf)
+	if len(key) == 0 {
+		return false
+	}
+
+	_, unit := unitWords[string(key)]
+	_, teen := teenWords[string(key)]
+	_, tens := tensWords[string(key)]
+	_, repeat := repeatWords[string(key)]
 
 	return unit || teen || tens || repeat
 }
 
+// couldStartNumberWord reports whether a byte can start a number word or a
+// number. Most words fail this test, which keeps the map lookups away from
+// ordinary prose.
+func couldStartNumberWord(character byte) bool {
+	if character >= '0' && character <= '9' {
+		return true
+	}
+
+	switch character {
+	case 'z', 'Z', 'o', 'O', 't', 'T', 'f', 'F', 's', 'S', 'e', 'E', 'n', 'N', 'd', 'D', 'r', 'R':
+		return true
+	}
+
+	return false
+}
+
 // isASCIIDigits reports whether text is one or more of the digits 0 to 9.
 func isASCIIDigits(text string) bool {
-	if text == "" {
+	return isDigitsBytes([]byte(text))
+}
+
+// isDigitsBytes reports whether bytes holds one or more digits and nothing
+// else.
+func isDigitsBytes(bytes []byte) bool {
+	if len(bytes) == 0 {
 		return false
 	}
 
-	for index := range len(text) {
-		if text[index] < '0' || text[index] > '9' {
+	for _, character := range bytes {
+		if character < '0' || character > '9' {
 			return false
 		}
 	}
@@ -122,54 +236,93 @@ func joinsRun(gap string) bool {
 	return true
 }
 
-// runsIn returns every run of numbers in text, in order.
+// runsIn returns every run of numbers in text, in order. The text is read
+// once and no word list is built, because a megabyte of prose holds about two
+// hundred thousand words and a slice of them costs more than the scan.
 func runsIn(text string) []run {
 	var (
 		runs    []run
 		current []word
+		buf     [maxKeywordWord]byte
+		start   = -1
 	)
 
-	finish := func() {
-		if tokens := tokensOf(current); len(tokens) > 0 {
-			start := current[0].start
-			runs = append(runs, run{
-				start:  start,
-				end:    current[len(current)-1].end,
-				plus:   start > 0 && text[start-1] == '+',
-				tokens: tokens,
-			})
+	finish := func(end int) {
+		if len(current) > 0 {
+			if tokens := tokensOf(text, current); len(tokens) > 0 {
+				first := current[0].start
+				runs = append(runs, run{
+					start:  first,
+					end:    current[len(current)-1].end,
+					plus:   first > 0 && text[first-1] == '+',
+					tokens: tokens,
+				})
+			}
 		}
 
 		current = nil
 	}
 
-	for _, each := range wordsIn(text) {
-		if !isNumberWord(each.lower) {
-			finish()
+	for offset := range len(text) {
+		if !isWordCharacter(text[offset]) {
+			if start >= 0 {
+				finish(offset)
+
+				start = -1
+			}
+
+			continue
+		}
+
+		if start < 0 {
+			start = offset
+		}
+
+		next := offset + 1
+		if next < len(text) && isWordCharacter(text[next]) {
+			continue
+		}
+
+		each := word{start: start, end: next}
+		if !isNumberWord(text, each, &buf) {
+			finish(next)
+
+			start = -1
+
 			continue
 		}
 
 		if len(current) > 0 && !joinsRun(text[current[len(current)-1].end:each.start]) {
-			finish()
+			finish(each.start)
 		}
 
 		current = append(current, each)
+		start = -1
 	}
 
-	finish()
+	if len(current) > 0 {
+		finish(len(text))
+	}
 
 	return runs
 }
 
 // tokensOf turns the words of one run into number tokens.
-func tokensOf(words []word) []token {
-	var tokens []token
-
-	repeat, repeatStart := 0, 0
+func tokensOf(text string, words []word) []token {
+	var (
+		tokens      []token
+		keyBuf      [maxKeywordWord]byte
+		nextKeyBuf  [maxKeywordWord]byte
+		repeat      int
+		repeatStart int
+	)
 
 	for index := 0; index < len(words); index++ {
 		current := words[index]
-		if times, ok := repeatWords[current.lower]; ok {
+		raw := text[current.start:current.end]
+		key := folded(text, current, &keyBuf)
+
+		if times, ok := repeatWords[string(key)]; ok {
 			repeat, repeatStart = times, current.start
 			continue
 		}
@@ -179,18 +332,19 @@ func tokensOf(words []word) []token {
 		var digits string
 
 		switch {
-		case isASCIIDigits(current.lower):
-			digits = current.lower
-		case unitWords[current.lower] != "":
-			digits = unitWords[current.lower]
-		case teenWords[current.lower] != "":
-			digits = teenWords[current.lower]
+		case isASCIIDigits(raw):
+			digits = raw
+		case unitWords[string(key)] != "":
+			digits = unitWords[string(key)]
+		case teenWords[string(key)] != "":
+			digits = teenWords[string(key)]
 		default:
-			digits = tensWords[current.lower] + "0"
+			digits = tensWords[string(key)] + "0"
 			// "twenty seven" is 27, not 2, 0 and 7.
 			if index+1 < len(words) {
-				if unit := unitWords[words[index+1].lower]; unit != "" && unit != "0" {
-					digits = tensWords[current.lower] + unit
+				next := folded(text, words[index+1], &nextKeyBuf)
+				if unit := unitWords[string(next)]; unit != "" && unit != "0" {
+					digits = tensWords[string(key)] + unit
 					end = words[index+1].end
 					index++
 				}
@@ -250,6 +404,7 @@ func windows(tokens []token, minimum, maximum int, accept func(digits string, fi
 		var candidates []window
 
 		digits := ""
+
 		for last := first; last < len(tokens) && len(digits)+len(tokens[last].digits) <= maximum; last++ {
 			digits += tokens[last].digits
 			if len(digits) >= minimum {

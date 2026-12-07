@@ -95,8 +95,12 @@ func (st *scan) cardNumbers() {
 
 	texts := make([]string, len(st.turns))
 	for index := range st.turns {
+		if !st.hasNumbers(index) {
+			continue
+		}
+
 		texts[index] = st.masked(index)
-		runs[index] = runsIn(texts[index])
+		runs[index] = st.runsOf(index)
 	}
 
 	for _, chain := range chains(texts, runs) {

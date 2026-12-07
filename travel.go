@@ -19,6 +19,8 @@ var passportRule = idRule{
 	normalise: compactID,
 	valid:     passportNumberValid,
 	context:   passportContext,
+	wordBased: true,
+	gates:     []keyword{keywordPassport, keywordReisepass, keywordPasseport, keywordPasaporte, keywordPassaporto, keywordPaspoort, keywordPaszport},
 }
 
 // passportContext holds the word for a passport in the languages that a
@@ -30,7 +32,17 @@ func (st *scan) travelDocuments() {
 	st.passportMRZ()
 
 	for turn := range st.turns {
-		st.findIDs(turn, passportRule)
+		facts := st.factsOf(turn)
+		if !facts.hasDigit || !facts.anyOf(passportRule.gates) {
+			continue
+		}
+
+		text := st.masked(turn)
+		for _, each := range st.mixedWordsOf(turn) {
+			if hasLetterAndDigit(text[each.start:each.end]) {
+				st.matchRule(turn, text, max(0, each.start-1), min(len(text), each.end+1), passportRule)
+			}
+		}
 	}
 }
 
@@ -72,6 +84,10 @@ var passportMRZPattern = regexp.MustCompile(`(?m)^P[<A-Z][A-Z<]{3}[A-Z0-9<]{39}\
 // passport page by hand often gets a digit wrong.
 func (st *scan) passportMRZ() {
 	for turn := range st.turns {
+		if !strings.Contains(st.turns[turn].text, "P<") {
+			continue
+		}
+
 		text := st.masked(turn)
 		for _, match := range passportMRZPattern.FindAllStringIndex(text, -1) {
 			block := text[match[0]:match[1]]

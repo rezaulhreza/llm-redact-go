@@ -39,6 +39,21 @@ type idRule struct {
 	// groupedAlone is true when a number written with separators is
 	// distinctive enough without a context word.
 	groupedAlone bool
+	// minDigits and maxDigits are the length of the digits in a numeric
+	// value. They let a run be skipped without trying the pattern.
+	minDigits, maxDigits int
+	// window is how many bytes either side of a run the pattern is tried. It
+	// is larger for a value that starts or ends with a letter.
+	window int
+	// wordBased marks a value that is one word holding letters and digits,
+	// such as a Spanish DNI. alsoWord marks a numeric value that can also be
+	// written as one word, such as a National Insurance number without
+	// spaces.
+	wordBased bool
+	alsoWord  bool
+	// gates are the words that must appear before a word-based pattern is
+	// worth running.
+	gates []keyword
 }
 
 // nationalRules lists the identifiers in the order they are applied. A rule
@@ -50,6 +65,7 @@ var nationalRules = []idRule{
 	// is distinctive, so this form needs no context word.
 	{
 		kind:      USSocialSecurity,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b[0-9]{3}[- ][0-9]{2}[- ][0-9]{4}\b`),
 		normalise: digitsOnly,
 		valid:     usSocialSecurityValid,
@@ -58,6 +74,7 @@ var nationalRules = []idRule{
 	// other reference, so it needs a context word.
 	{
 		kind:      USSocialSecurity,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b[0-9]{9}\b`),
 		normalise: digitsOnly,
 		valid:     usSocialSecurityValid,
@@ -67,12 +84,14 @@ var nationalRules = []idRule{
 	// to 999, which no social security number uses.
 	{
 		kind:      USITIN,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b9[0-9]{2}-(?:7[0-9]|8[0-8])-[0-9]{4}\b`),
 		normalise: digitsOnly,
 		valid:     usITINValid,
 	},
 	{
 		kind:      USITIN,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b9[0-9]{8}\b`),
 		normalise: digitsOnly,
 		valid:     usITINValid,
@@ -83,6 +102,7 @@ var nationalRules = []idRule{
 	// always needed.
 	{
 		kind:      USEmployerID,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b[0-9]{2}-[0-9]{7}\b`),
 		normalise: digitsOnly,
 		valid:     usEmployerIDValid,
@@ -93,6 +113,7 @@ var nationalRules = []idRule{
 	// is too weak a sign.
 	{
 		kind:      CanadaSIN,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b[0-9]{3}[ -]?[0-9]{3}[ -]?[0-9]{3}\b`),
 		normalise: digitsOnly,
 		valid:     canadaSINValid,
@@ -102,6 +123,7 @@ var nationalRules = []idRule{
 	// letter. It has no check digit, but no other identifier uses this shape.
 	{
 		kind:      UKNationalInsurance,
+		minDigits: 6, maxDigits: 6, window: 8, alsoWord: true,
 		pattern:   regexp.MustCompile(`(?i)\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[A-D]\b`),
 		normalise: compactSpace,
 		valid:     ukNationalInsuranceValid,
@@ -111,6 +133,7 @@ var nationalRules = []idRule{
 	// word is required. See https://www.bzst.de (Steueridentifikationsnummer).
 	{
 		kind:      GermanyTaxID,
+		minDigits: 11, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[1-9][0-9]{10}\b`),
 		normalise: digitsOnly,
 		valid:     germanyTaxIDValid,
@@ -132,6 +155,7 @@ var nationalRules = []idRule{
 	// the number modulo 23 in a fixed alphabet. The format is distinctive.
 	{
 		kind:      SpainDNI,
+		wordBased: true,
 		pattern:   regexp.MustCompile(`(?i)\b(?:[0-9]{8}|[XYZ][0-9]{7})[- ]?[A-Z]\b`),
 		normalise: compactID,
 		valid:     spainDNIValid,
@@ -141,6 +165,7 @@ var nationalRules = []idRule{
 	// delle Entrate.
 	{
 		kind:      ItalyFiscalCode,
+		wordBased: true,
 		pattern:   regexp.MustCompile(`(?i)\b[A-Z]{6}[0-9]{2}[A-EHLMPRST][0-9]{2}[A-Z][0-9]{3}[A-Z]\b`),
 		normalise: compactID,
 		valid:     italyFiscalCodeValid,
@@ -149,6 +174,7 @@ var nationalRules = []idRule{
 	// Nine digits alone are too common, so a context word is required.
 	{
 		kind:      NetherlandsBSN,
+		minDigits: 9, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b[0-9]{9}\b`),
 		normalise: digitsOnly,
 		valid:     netherlandsBSNValid,
@@ -158,6 +184,7 @@ var nationalRules = []idRule{
 	// first six. A context word is required.
 	{
 		kind:      PolandPESEL,
+		minDigits: 11, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
 		normalise: digitsOnly,
 		valid:     polandPESELValid,
@@ -168,12 +195,14 @@ var nationalRules = []idRule{
 	// make the separated form distinctive.
 	{
 		kind:      SwedenPersonalNumber,
+		minDigits: 10, maxDigits: 10,
 		pattern:   regexp.MustCompile(`\b[0-9]{6}[-+][0-9]{4}\b`),
 		normalise: digitsOnly,
 		valid:     swedenPersonalNumberValid,
 	},
 	{
 		kind:      SwedenPersonalNumber,
+		minDigits: 12, maxDigits: 12,
 		pattern:   regexp.MustCompile(`\b(?:19|20)[0-9]{6}[-+]?[0-9]{4}\b`),
 		normalise: digitsOnly,
 		valid:     swedenPersonalNumberValid,
@@ -195,6 +224,7 @@ var nationalRules = []idRule{
 	// context word. See the ATO specification for the tax file number.
 	{
 		kind:      AustraliaTFN,
+		minDigits: 8, maxDigits: 9,
 		pattern:   regexp.MustCompile(`\b[0-9]{3} ?[0-9]{3} ?[0-9]{2,3}\b`),
 		normalise: digitsOnly,
 		valid:     australiaTFNValid,
@@ -205,6 +235,7 @@ var nationalRules = []idRule{
 	// like a reference, so a context word is required.
 	{
 		kind:      AustraliaMedicare,
+		minDigits: 10, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[2-6][0-9]{3} ?[0-9]{5} ?[0-9](?: ?[0-9])?\b`),
 		normalise: digitsOnly,
 		valid:     australiaMedicareValid,
@@ -216,6 +247,7 @@ var nationalRules = []idRule{
 	// specification.
 	{
 		kind:      AustraliaABN,
+		minDigits: 11, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[0-9]{2} [0-9]{3} [0-9]{3} [0-9]{3}\b`),
 		normalise: digitsOnly,
 		valid:     australiaABNValid,
@@ -224,6 +256,7 @@ var nationalRules = []idRule{
 	// other reference, so it needs a context word.
 	{
 		kind:      AustraliaABN,
+		minDigits: 11, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
 		normalise: digitsOnly,
 		valid:     australiaABNValid,
@@ -234,6 +267,7 @@ var nationalRules = []idRule{
 	// See the UIDAI specification.
 	{
 		kind:      IndiaAadhaar,
+		minDigits: 12, maxDigits: 12,
 		pattern:   regexp.MustCompile(`\b[2-9][0-9]{3} ?[0-9]{4} ?[0-9]{4}\b`),
 		normalise: digitsOnly,
 		valid:     indiaAadhaarValid,
@@ -243,6 +277,7 @@ var nationalRules = []idRule{
 	// letter. It has no check digit, but the shape is distinctive.
 	{
 		kind:      IndiaPAN,
+		wordBased: true,
 		pattern:   regexp.MustCompile(`(?i)\b[A-Z]{5}[0-9]{4}[A-Z]\b`),
 		normalise: compactID,
 		valid:     indiaPANValid,
@@ -250,6 +285,7 @@ var nationalRules = []idRule{
 	// A Brazilian CPF in its written form, with dots and a dash.
 	{
 		kind:      BrazilCPF,
+		minDigits: 11, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}\b`),
 		normalise: digitsOnly,
 		valid:     brazilCPFValid,
@@ -257,6 +293,7 @@ var nationalRules = []idRule{
 	// A CPF written as eleven plain digits, which needs a context word.
 	{
 		kind:      BrazilCPF,
+		minDigits: 11, maxDigits: 11,
 		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
 		normalise: digitsOnly,
 		valid:     brazilCPFValid,
@@ -297,20 +334,88 @@ var (
 	brazilCPFContext = regexp.MustCompile(`(?i)\bcpf\b`)
 )
 
-// nationalIDs finds national identifiers in every turn.
+// numericRules groups the numeric rules by the length of their digits, so a
+// run is only tried against the rules that can match its length.
+var numericRules = func() [16][]idRule {
+	var byLength [16][]idRule
+
+	for _, rule := range nationalRules {
+		if rule.wordBased {
+			continue
+		}
+
+		for length := rule.minDigits; length <= rule.maxDigits && length < len(byLength); length++ {
+			byLength[length] = append(byLength[length], rule)
+		}
+	}
+
+	return byLength
+}()
+
+// nationalIDs finds national identifiers in every turn. A numeric value is
+// tried around each run of digits, and a value that is one word is tried on
+// each word that holds a letter and a digit. Only a short window is read for
+// each candidate, so the cost follows the number of numbers in the text and
+// not its length.
 func (st *scan) nationalIDs() {
 	for turn := range st.turns {
-		for _, rule := range nationalRules {
-			st.findIDs(turn, rule)
+		if !st.hasNumbers(turn) {
+			continue
+		}
+
+		text := st.masked(turn)
+
+		for _, each := range st.runsOf(turn) {
+			st.findIDsInRun(turn, text, each, digitsOf(each))
+		}
+
+		for _, each := range st.mixedWordsOf(turn) {
+			if !hasLetterAndDigit(text[each.start:each.end]) {
+				continue
+			}
+
+			st.findIDsInWord(turn, text, each)
 		}
 	}
 }
 
-// findIDs applies one rule to one turn. The text is read again for each rule,
-// because a value that a rule found is masked for the next one.
-func (st *scan) findIDs(turn int, rule idRule) {
-	text := st.masked(turn)
-	for _, match := range rule.pattern.FindAllStringSubmatchIndex(text, -1) {
+// findIDsInRun tries the numeric rules on one run of digits.
+func (st *scan) findIDsInRun(turn int, text string, each run, digits string) {
+	for _, rule := range numericRules[min(len(digits), 15)] {
+		if len(digits) < rule.minDigits || len(digits) > rule.maxDigits {
+			continue
+		}
+
+		window := rule.window
+		if window == 0 {
+			window = 1
+		}
+
+		st.matchRule(turn, text, max(0, each.start-window), min(len(text), each.end+window), rule)
+	}
+}
+
+// findIDsInWord tries the rules for values that are a single word on one word.
+func (st *scan) findIDsInWord(turn int, text string, each word) {
+	for _, rule := range nationalRules {
+		if !rule.wordBased && !rule.alsoWord {
+			continue
+		}
+
+		st.matchRule(turn, text, max(0, each.start-1), min(len(text), each.end+1), rule)
+	}
+}
+
+// matchRule tries one rule on the window text[from:to], which is a slice of
+// text, so the offsets in a match still point into the turn.
+func (st *scan) matchRule(turn int, text string, from, to int, rule idRule) {
+	if from >= to {
+		return
+	}
+
+	window := text[from:to]
+
+	for _, match := range rule.pattern.FindAllStringSubmatchIndex(window, -1) {
 		start, end := match[0], match[1]
 		if rule.group > 0 {
 			start, end = match[2*rule.group], match[2*rule.group+1]
@@ -319,17 +424,34 @@ func (st *scan) findIDs(turn int, rule idRule) {
 			}
 		}
 
-		value := rule.normalise(text[start:end])
+		value := rule.normalise(window[start:end])
 		if !rule.valid(value) {
 			continue
 		}
 
-		if !st.hasContext(text, start, end, rule) {
+		if !st.hasContext(text, from+start, from+end, rule) {
 			continue
 		}
 
-		st.claim(turn, start, end, rule.kind, value)
+		st.claim(turn, from+start, from+end, rule.kind, value)
 	}
+}
+
+// hasLetterAndDigit reports whether a word holds both, which is the shape of
+// a passport number and of a fiscal code.
+func hasLetterAndDigit(text string) bool {
+	hasLetter, hasDigit := false, false
+
+	for index := range len(text) {
+		character := text[index]
+		if character >= '0' && character <= '9' {
+			hasDigit = true
+		} else if character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z' {
+			hasLetter = true
+		}
+	}
+
+	return hasLetter && hasDigit
 }
 
 // hasContext reports whether the words around a value make it sensitive.

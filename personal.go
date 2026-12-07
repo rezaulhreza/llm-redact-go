@@ -29,21 +29,110 @@ const (
 )
 
 var (
-	typedEmail  = regexp.MustCompile(`[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}`)
 	spokenEmail = regexp.MustCompile(`(?i)\b[\p{L}\p{N}]+(?:\s+(?:dot|underscore|dash|hyphen)\s+[\p{L}\p{N}]+)*\s+at\s+[\p{L}\p{N}]+(?:\s+dot\s+[\p{L}\p{N}]+)*\s+dot\s+(?:com|uk|org|net|io|ie|me|info|biz|edu|gov)\b`)
 	spokenParts = strings.NewReplacer(" dot ", ".", " at ", "@", " underscore ", "_", " dash ", "-", " hyphen ", "-")
 	spaces      = regexp.MustCompile(`\s+`)
 )
 
-// emails replaces typed addresses, and addresses as speech-to-text writes
-// them, such as "sam dot taylor at example dot com".
+// emails replaces typed addresses. An address written as speech-to-text
+// writes it needs a word that names email, and askedFor finds that form. Only
+// the bytes around each '@' are read, because an address is short and a
+// pattern with Unicode classes over the whole text costs more than every
+// address in it.
 func (st *scan) emails() {
 	for turn := range st.turns {
+		if !st.factsOf(turn).hasAt {
+			continue
+		}
+
 		text := st.masked(turn)
-		for _, match := range typedEmail.FindAllStringIndex(text, -1) {
-			st.claim(turn, match[0], match[1], Email, strings.ToLower(text[match[0]:match[1]]))
+		for from := 0; from < len(text); {
+			at := strings.IndexByte(text[from:], '@')
+			if at < 0 {
+				break
+			}
+
+			at += from
+			st.matchEmail(turn, text, at)
+			from = at + 1
 		}
 	}
+}
+
+// matchEmail finds the address around one '@'. The local part and the domain
+// are read byte by byte, which costs a few tests instead of a regular
+// expression over a window.
+func (st *scan) matchEmail(turn int, text string, at int) {
+	start := at
+	for start > 0 && isEmailLocalByte(text[start-1]) {
+		start--
+	}
+
+	end := at + 1
+	for end < len(text) && isEmailDomainByte(text[end]) {
+		end++
+	}
+
+	for end > at+1 && text[end-1] == '.' {
+		end--
+	}
+
+	// The domain must hold a dot and end in at least two letters.
+	dot := strings.LastIndexByte(text[at:end], '.')
+	if dot <= 0 || end-(at+dot)-1 < 2 {
+		return
+	}
+
+	if start == at || !isLetterByte(text[end-1]) {
+		return
+	}
+
+	st.claim(turn, start, end, Email, strings.ToLower(text[start:end]))
+}
+
+// isEmailLocalByte reports whether a byte can appear before the '@'. Bytes
+// from 128 up are letters in another script, such as "é".
+func isEmailLocalByte(character byte) bool {
+	if character >= 128 {
+		return true
+	}
+
+	switch {
+	case character >= '0' && character <= '9',
+		character >= 'a' && character <= 'z',
+		character >= 'A' && character <= 'Z':
+		return true
+	}
+
+	return strings.IndexByte(emailPunctuation, character) >= 0
+}
+
+// emailPunctuation lists the punctuation that an address can hold.
+const emailPunctuation = "._%+-"
+
+// isEmailDomainByte reports whether a byte can appear after the '@'.
+func isEmailDomainByte(character byte) bool {
+	if character >= 128 {
+		return true
+	}
+
+	switch {
+	case character >= '0' && character <= '9',
+		character >= 'a' && character <= 'z',
+		character >= 'A' && character <= 'Z':
+		return true
+	}
+
+	return character == '.' || character == '-'
+}
+
+// isLetterByte reports whether a byte is a letter.
+func isLetterByte(character byte) bool {
+	if character >= 128 {
+		return true
+	}
+
+	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
 }
 
 // spokenEmailValue turns a spoken address into the address it stands for.
@@ -58,13 +147,43 @@ var ibanCandidate = regexp.MustCompile(`(?i)\b[a-z]{2}[0-9]{2}(?: ?[a-z0-9]){11,
 // ibans removes IBANs that pass the IBAN checksum.
 func (st *scan) ibans() {
 	for turn := range st.turns {
+		facts := st.factsOf(turn)
+		if !facts.hasDigit || !facts.hasLetter {
+			continue
+		}
+
 		text := st.masked(turn)
-		for _, match := range ibanCandidate.FindAllStringIndex(text, -1) {
-			if compact, end, ok := validIBAN(text[match[0]:match[1]]); ok {
-				st.claim(turn, match[0], match[0]+end, IBAN, compact)
+		for _, each := range st.mixedWordsOf(turn) {
+			if !startsIBAN(text[each.start:each.end]) {
+				continue
+			}
+
+			window := text[each.start:min(len(text), each.start+ibanWindow)]
+			for _, match := range ibanCandidate.FindAllStringIndex(window, -1) {
+				if compact, end, ok := validIBAN(window[match[0]:match[1]]); ok {
+					st.claim(turn, each.start+match[0], each.start+match[0]+end, IBAN, compact)
+				}
 			}
 		}
 	}
+}
+
+// ibanWindow is enough bytes for the longest IBAN and the spaces people write
+// between its groups.
+const ibanWindow = 42
+
+// startsIBAN reports whether a word starts with a country code and two check
+// digits, which every IBAN does.
+func startsIBAN(word string) bool {
+	if len(word) < 4 {
+		return false
+	}
+
+	first, second := word[0], word[1]
+	isLetter := first >= 'a' && first <= 'z' || first >= 'A' && first <= 'Z'
+	isLetter = isLetter && (second >= 'a' && second <= 'z' || second >= 'A' && second <= 'Z')
+
+	return isLetter && word[2] >= '0' && word[2] <= '9' && word[3] >= '0' && word[3] <= '9'
 }
 
 // validIBAN finds the longest prefix of a candidate that is a valid IBAN. It
@@ -114,8 +233,11 @@ var ukCountryCode = regexp.MustCompile(`^(?:00)?44`)
 // number given with a leading +, typed or read out.
 func (st *scan) phones() {
 	for turn := range st.turns {
-		text := st.masked(turn)
-		for _, each := range runsIn(text) {
+		if !st.hasNumbers(turn) {
+			continue
+		}
+
+		for _, each := range st.runsOf(turn) {
 			found := windows(each.tokens, 8, 15, func(digits string, first int) bool {
 				return (each.plus && first == 0) || phoneDigits.MatchString(digits)
 			})
@@ -136,9 +258,25 @@ var ukPostcode = regexp.MustCompile(`(?i)\b(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?[0-9]
 // postcodes removes UK postcodes.
 func (st *scan) postcodes() {
 	for turn := range st.turns {
+		facts := st.factsOf(turn)
+		if !facts.hasDigit || !facts.hasLetter {
+			continue
+		}
+
 		text := st.masked(turn)
-		for _, match := range ukPostcode.FindAllStringIndex(text, -1) {
-			st.claim(turn, match[0], match[1], Postcode, compact(text[match[0]:match[1]], spaceSeparator))
+		for _, each := range st.mixedWordsOf(turn) {
+			if !hasLetterAndDigit(text[each.start:each.end]) {
+				continue
+			}
+
+			window := text[each.start:min(len(text), each.end+postcodeWindow)]
+			for _, match := range ukPostcode.FindAllStringIndex(window, -1) {
+				st.claim(turn, each.start+match[0], each.start+match[1], Postcode, compact(window[match[0]:match[1]], spaceSeparator))
+			}
 		}
 	}
 }
+
+// postcodeWindow is enough bytes after the first word of a postcode for the
+// space and the second word, such as the " 1AA" of "SW1A 1AA".
+const postcodeWindow = 9
