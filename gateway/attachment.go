@@ -2,11 +2,20 @@ package gateway
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/url"
 	"path"
 	"strings"
 
 	redact "github.com/rezaulhreza/llm-redact-go"
+	"github.com/rezaulhreza/llm-redact-go/office"
+)
+
+// The media types of the three Office Open XML formats.
+const (
+	wordMediaType   = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	excelMediaType  = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	slidesMediaType = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 )
 
 // attachmentError reports a base64 or data URL attachment that the gateway
@@ -38,6 +47,13 @@ type redactTarget struct {
 	encode func(string) string
 }
 
+// documentTarget is one Office Open XML attachment.
+type documentTarget struct {
+	node *jsonNode
+	item attachment
+	data []byte
+}
+
 // redactJSONWithAttachments rewrites a JSON body and inspects its attachments.
 // A readable text attachment is redacted in place. An opaque attachment is
 // refused unless allow is set, in which case it passes unchanged and is
@@ -49,47 +65,70 @@ func redactJSONWithAttachments(body []byte, session *redact.Session, allow bool)
 	}
 
 	targets := make([]redactTarget, 0, 16)
+	documents := make([]documentTarget, 0, 1)
 	attachments := 0
 	blocked := ""
 
-	collectRequest(root, requestContext{}, allow, &targets, &attachments, &blocked)
+	collectRequest(root, requestContext{}, allow, &targets, &documents, &attachments, &blocked)
 
 	if blocked != "" {
 		return nil, attachments, &attachmentError{kind: blocked}
 	}
 
-	// An untouched body keeps the exact bytes the client sent.
-	if len(targets) == 0 {
-		return body, attachments, nil
-	}
-
-	values := make([]string, len(targets))
-	for index, target := range targets {
-		values[index] = target.value
-	}
-
-	redacted, err := session.Turns(values)
-	if err != nil {
-		return nil, attachments, err
-	}
-
 	changed := false
 
-	for index, target := range targets {
-		if redacted[index] == target.value {
+	if len(targets) > 0 {
+		values := make([]string, len(targets))
+		for index, target := range targets {
+			values[index] = target.value
+		}
+
+		redacted, err := session.Turns(values)
+		if err != nil {
+			return nil, attachments, err
+		}
+
+		for index, target := range targets {
+			if redacted[index] == target.value {
+				continue
+			}
+
+			text := redacted[index]
+			if target.encode != nil {
+				text = target.encode(text)
+			}
+
+			target.node.setText(text)
+
+			changed = true
+		}
+	}
+
+	for _, document := range documents {
+		redacted, err := office.Redact(session, document.data)
+		if err != nil {
+			var blockedErr *redact.BlockedError
+			if errors.As(err, &blockedErr) {
+				return nil, attachments, err
+			}
+
+			if allow {
+				continue
+			}
+
+			return nil, attachments, &attachmentError{kind: document.item.kind}
+		}
+
+		if string(redacted) == string(document.data) {
 			continue
 		}
 
-		text := redacted[index]
-		if target.encode != nil {
-			text = target.encode(text)
-		}
-
-		target.node.setText(text)
+		document.node.setText(document.item.encode(string(redacted)))
 
 		changed = true
 	}
 
+	// An untouched body keeps the exact bytes the client sent.
 	if !changed {
 		return body, attachments, nil
 	}
@@ -105,6 +144,7 @@ func collectRequest(
 	ctx requestContext,
 	allow bool,
 	targets *[]redactTarget,
+	documents *[]documentTarget,
 	attachments *int,
 	blocked *string,
 ) {
@@ -117,17 +157,7 @@ func collectRequest(
 		if info, ok := attachmentFor(node, ctx); ok {
 			*attachments++
 
-			if info.textBased() {
-				if text, decoded := info.decode(); decoded {
-					*targets = append(*targets, redactTarget{node: node, value: text, encode: info.encode})
-
-					return
-				}
-			}
-
-			if !allow && *blocked == "" {
-				*blocked = info.kind
-			}
+			handleAttachment(node, info, allow, targets, documents, blocked)
 
 			return
 		}
@@ -138,7 +168,7 @@ func collectRequest(
 	case jsonNull, jsonBool, jsonNumber:
 	case jsonArray:
 		for _, item := range node.items {
-			collectRequest(item, ctx, allow, targets, attachments, blocked)
+			collectRequest(item, ctx, allow, targets, documents, attachments, blocked)
 		}
 	case jsonObject:
 		objectType := ctx.objectType
@@ -156,8 +186,39 @@ func collectRequest(
 				parent:         node,
 			}
 
-			collectRequest(member.value, child, allow, targets, attachments, blocked)
+			collectRequest(member.value, child, allow, targets, documents, attachments, blocked)
 		}
+	}
+}
+
+// handleAttachment reads a text or Office attachment, or records why it was
+// refused.
+func handleAttachment(
+	node *jsonNode,
+	info attachment,
+	allow bool,
+	targets *[]redactTarget,
+	documents *[]documentTarget,
+	blocked *string,
+) {
+	if info.ooxml() {
+		if data, decoded := info.decode(); decoded {
+			*documents = append(*documents, documentTarget{node: node, item: info, data: []byte(data)})
+
+			return
+		}
+	}
+
+	if info.textBased() {
+		if text, decoded := info.decode(); decoded {
+			*targets = append(*targets, redactTarget{node: node, value: text, encode: info.encode})
+
+			return
+		}
+	}
+
+	if !allow && *blocked == "" {
+		*blocked = info.kind
 	}
 }
 
@@ -289,9 +350,25 @@ func mediaFromFilename(name string) string {
 		return mediaJSON
 	case ".html", ".htm":
 		return "text/html"
+	case ".docx":
+		return wordMediaType
+	case ".xlsx":
+		return excelMediaType
+	case ".pptx":
+		return slidesMediaType
 	}
 
 	return ""
+}
+
+// ooxml reports whether the media type is an Office Open XML document.
+func (item attachment) ooxml() bool {
+	switch strings.ToLower(item.mediaType) {
+	case wordMediaType, excelMediaType, slidesMediaType:
+		return true
+	}
+
+	return false
 }
 
 // textBased reports whether the media type holds text that can be read.
