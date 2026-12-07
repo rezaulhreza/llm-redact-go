@@ -27,11 +27,6 @@ func (st *scan) emails() {
 		for _, match := range typedEmail.FindAllStringIndex(text, -1) {
 			st.claim(turn, match[0], match[1], Email, strings.ToLower(text[match[0]:match[1]]))
 		}
-
-		text = st.masked(turn)
-		for _, match := range spokenEmail.FindAllStringIndex(text, -1) {
-			st.claim(turn, match[0], match[1], Email, spokenEmailValue(text[match[0]:match[1]]))
-		}
 	}
 }
 

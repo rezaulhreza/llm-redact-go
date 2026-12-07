@@ -232,8 +232,8 @@
   },
   {
     "name": "spoken email",
-    "input": "sam dot taylor at example dot co dot uk",
-    "output": "[EMAIL_1]",
+    "input": "my email is sam dot taylor at example dot co dot uk",
+    "output": "my email is [EMAIL_1]",
     "findings": [
       {
         "kind": "email",
@@ -243,9 +243,16 @@
     "blocked": false
   },
   {
+    "name": "spoken email without a context word",
+    "input": "My cat sat at home dot com",
+    "output": "My cat sat at home dot com",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "same email written two ways",
-    "input": "sam.taylor@example.co.uk or sam dot taylor at example dot co dot uk",
-    "output": "[EMAIL_1] or [EMAIL_1]",
+    "input": "email sam.taylor@example.co.uk or sam dot taylor at example dot co dot uk",
+    "output": "email [EMAIL_1] or [EMAIL_1]",
     "findings": [
       {
         "kind": "email",
@@ -909,7 +916,7 @@
   {
     "name": "passport machine-readable zone with a broken check digit",
     "input": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
-    "output": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
+    "output": "P\u003cUTOERIKSSON\u003c\u003cANNA\u003cMARIA\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\nL898902C37UTO7408122F1204159ZE184226B\u003c\u003c\u003c\u003c\u003c10",
     "findings": [],
     "blocked": false
   },

@@ -10,8 +10,35 @@ import (
 func TestEmailsAreRemoved(t *testing.T) {
 	t.Parallel()
 
-	const input = "sam.taylor@example.co.uk or sam dot taylor at example dot co dot uk"
-	if got, want := mustText(t, input), "[EMAIL_1] or [EMAIL_1]"; got != want {
+	const input = "email sam.taylor@example.co.uk or sam dot taylor at example dot co dot uk"
+	if got, want := mustText(t, input), "email [EMAIL_1] or [EMAIL_1]"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestSpokenEmailsNeedContext checks that words that only look like a spoken
+// address are left alone.
+func TestSpokenEmailsNeedContext(t *testing.T) {
+	t.Parallel()
+
+	for _, input := range []string{
+		"My cat sat at home dot com",
+		"Put the box at the back dot com",
+	} {
+		if got := Text(input); got != input {
+			t.Errorf("Text(%q) = %q, want the input unchanged", input, got)
+		}
+	}
+
+	session := NewPolicy().Session()
+
+	got, err := session.Turns([]string{"What is your email address?", "sam dot taylor at example dot com"})
+	if err != nil {
+		t.Fatalf("Turns returned %v", err)
+	}
+
+	want := []string{"What is your email address?", "[EMAIL_1]"}
+	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

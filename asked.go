@@ -81,6 +81,15 @@ var requests = []request{
 		finders:  []finder{runOf(6, 12)},
 	},
 	{
+		kind: Email,
+		// "email", "e-mail", "email address". A typed address needs no
+		// question, but speech-to-text writes an address as words, and words
+		// such as "at" and "dot" also appear in ordinary speech. The words
+		// therefore only count as an address after a word that names email.
+		question: regexp.MustCompile(`(?i)\b(?:e-?mail|email\s+address)\b`),
+		finders:  []finder{spokenEmailFinder},
+	},
+	{
 		kind: DateOfBirth,
 		// "date of birth", "DOB", "born on".
 		question: regexp.MustCompile(`(?i)\b(?:date\s+of\s+birth|d\.?o\.?b|born\s+on)\b`),
@@ -213,6 +222,19 @@ func (st *scan) answerInNextTurn(asked request, turn int) {
 	}
 
 	st.claim(turn+1, found.start, found.end, asked.kind, found.value)
+}
+
+// spokenEmailFinder finds the first address written as speech-to-text writes
+// it, such as "sam dot taylor at example dot com".
+func spokenEmailFinder(text string) (answer, bool) {
+	match := spokenEmail.FindStringIndex(text)
+	if match == nil {
+		return answer{}, false
+	}
+
+	value := spokenEmailValue(text[match[0]:match[1]])
+
+	return answer{match[0], match[1], value}, true
 }
 
 // firstAnswer returns the answer of the first finder that finds one.
