@@ -152,7 +152,6 @@ func collectRequest(
 				key:            member.key,
 				objectType:     objectType,
 				parentType:     ctx.objectType,
-				inSource:       ctx.inSource || member.key == "source",
 				inCacheControl: ctx.inCacheControl || member.key == "cache_control",
 				parent:         node,
 			}
@@ -297,8 +296,9 @@ func mediaFromFilename(name string) string {
 
 // textBased reports whether the media type holds text that can be read.
 func (item attachment) textBased() bool {
-	// Text attachments are inspected in a later change.
-	return false
+	media := strings.ToLower(item.mediaType)
+
+	return strings.HasPrefix(media, "text/") || media == mediaJSON || strings.HasSuffix(media, "+json")
 }
 
 // decode returns the text of a readable attachment.

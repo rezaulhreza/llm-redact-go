@@ -311,9 +311,9 @@ func TestRedactJSONRequestSkipRules(t *testing.T) {
 			want: `{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"c2FtQGV4YW1wbGUuY29t"}}]}`,
 		},
 		{
-			name: "source payload",
+			name: "untyped source payload",
 			body: `{"source":{"data":"sam@example.com"}}`,
-			want: `{"source":{"data":"sam@example.com"}}`,
+			want: `{"source":{"data":"[EMAIL_1]"}}`,
 		},
 		{
 			name: "redacted thinking",
@@ -326,9 +326,9 @@ func TestRedactJSONRequestSkipRules(t *testing.T) {
 			want: `{"cache_control":{"type":"ephemeral","data":"sam@example.com"}}`,
 		},
 		{
-			name: "data url",
-			body: `{"url":"data:text/plain,sam@example.com"}`,
-			want: `{"url":"data:text/plain,sam@example.com"}`,
+			name: "opaque data url",
+			body: `{"url":"data:image/png;base64,c2FtQGV4YW1wbGUuY29t"}`,
+			want: `{"url":"data:image/png;base64,c2FtQGV4YW1wbGUuY29t"}`,
 		},
 		{
 			name: "name and user",

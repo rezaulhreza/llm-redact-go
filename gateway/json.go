@@ -301,7 +301,6 @@ type requestContext struct {
 	key            string
 	objectType     string
 	parentType     string
-	inSource       bool
 	inCacheControl bool
 	parent         *jsonNode
 }
@@ -317,7 +316,7 @@ func skipRequestString(ctx requestContext, value string) bool {
 	case "signature", "encrypted_content", "model", "role", fieldType:
 		return true
 	case "data":
-		return ctx.inSource || ctx.objectType == "base64" || ctx.objectType == "redacted_thinking"
+		return ctx.objectType == "base64" || ctx.objectType == "redacted_thinking"
 	}
 
 	return strings.HasPrefix(value, "data:")
