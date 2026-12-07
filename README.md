@@ -1,0 +1,241 @@
+# llm-redact
+
+Redacts personal data and secrets from LLM requests, then puts the real values
+back in the reply. A Go library and a local proxy.
+
+```
+Your app sends
+
+  Charge card 4242 4242 4242 4242 and email the receipt to sam@example.com.
+
+The model receives
+
+  Charge card [CARD_NUMBER_1] and email the receipt to [EMAIL_1].
+
+Your app gets back
+
+  Charged card 4242 4242 4242 4242. The receipt goes to sam@example.com.
+```
+
+## Library or proxy
+
+Use the library when you write the code that calls the model.
+Use the proxy when the client is a tool you did not write, such as Claude Code,
+Codex or OpenCode, or an app in another language.
+
+## Install
+
+```bash
+go get github.com/rezaulhreza/llm-redact-go
+go install github.com/rezaulhreza/llm-redact-go/cmd/llm-redact@latest
+```
+
+Release binaries for Linux, macOS and Windows are on the
+[releases page](https://github.com/rezaulhreza/llm-redact-go/releases).
+
+## Library
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	redact "github.com/rezaulhreza/llm-redact-go"
+)
+
+func main() {
+	session := redact.NewPolicy().
+		Mask(redact.PersonalData()...).
+		Block(redact.Secrets()...).
+		Session()
+
+	masked, err := session.Text("Email sam@example.com about card 4242 4242 4242 4242.")
+
+	var blocked *redact.BlockedError
+	if errors.As(err, &blocked) {
+		fmt.Println(blocked)
+		return
+	}
+
+	fmt.Println(masked)
+	fmt.Println(session.Restore("I wrote to [EMAIL_1], and [CARD_NUMBER_1] is declined."))
+}
+```
+
+The session keeps the original values, because Restore needs them. Use one
+session per conversation. A shared session would give one person's values to
+another person through Restore.
+
+## Proxy
+
+```bash
+llm-redact serve
+```
+
+The proxy listens on 127.0.0.1:8787. The first path segment names the upstream,
+so each client adds the route name to the local address.
+
+### Claude Code
+
+```bash
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8787/anthropic
+```
+
+### Codex
+
+Put this in `~/.codex/config.toml`.
+
+```toml
+model_provider = "llm-redact"
+
+[model_providers.llm-redact]
+name = "llm-redact"
+base_url = "http://127.0.0.1:8787/openai/v1"
+wire_api = "responses"
+env_key = "OPENAI_API_KEY"
+```
+
+### OpenCode
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "anthropic": {
+      "options": { "baseURL": "http://127.0.0.1:8787/anthropic/v1" }
+    }
+  }
+}
+```
+
+For an OpenAI-compatible provider, use `http://127.0.0.1:8787/openai/v1` as the
+base URL.
+
+### Any OpenAI-compatible SDK
+
+Set the base URL to `http://127.0.0.1:8787/openai/v1`.
+
+```bash
+curl http://127.0.0.1:8787/openai/v1/chat/completions \
+  -H "Authorization: Bearer $OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt-6.1-sol","messages":[{"role":"user","content":"Email sam@example.com about the delivery."}]}'
+```
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8787/openai/v1")
+
+reply = client.chat.completions.create(
+    model="gpt-6.1-sol",
+    messages=[{"role": "user", "content": "Email sam@example.com about the delivery."}],
+)
+
+print(reply.choices[0].message.content)
+```
+
+A model running on your own machine needs none of this.
+
+## Configuration
+
+Pass a YAML file with `-config`. Every field has a default, so a file can hold
+only the parts you change.
+
+```yaml
+listen: 127.0.0.1:8787
+
+upstreams:
+  anthropic: https://api.anthropic.com
+  openai: https://api.openai.com
+  openrouter: https://openrouter.ai/api
+  vllm: http://127.0.0.1:8000
+
+uninspectable: block
+
+policy:
+  default: mask
+  block: [secrets]
+  allow: []
+  audit: []
+```
+
+The policy takes one action in each list. A list holds kind names such as
+`email` or `uk_ni_number`, or the groups `secrets`, `personal_data`,
+`national_ids` and `travel_documents`. A kind that no list names keeps the
+default action.
+
+A body that the proxy cannot read is refused by default. That covers a
+compressed body it cannot decode and a body that is not text, JSON or a form.
+The client gets a 415, and the body does not reach the provider. Set
+`uninspectable: allow` to forward such a body instead.
+
+## Check a file
+
+```bash
+llm-redact check file.txt
+```
+
+The command writes the redacted text to standard output and one line per kind
+to standard error. It exits with 0 when nothing was masked, 1 when a value was
+masked, and 2 when the file is unreadable or the policy blocks a value.
+
+## What it finds
+
+| Group | Kinds |
+| --- | --- |
+| Personal data | Card numbers, card security codes, card expiry dates, IBANs, sort codes, account numbers, dates of birth, email addresses, phone numbers, UK postcodes |
+| National identifiers | UK NI number, US SSN, ITIN and EIN, Canada SIN, Germany tax ID, France NIR, Spain DNI and NIE, Italy fiscal code, Netherlands BSN, Poland PESEL, Sweden personnummer, Belgium national number, Australia TFN, Medicare and ABN, India Aadhaar and PAN, Brazil CPF |
+| Travel documents | Passport numbers, passport machine-readable zones |
+| Secrets | AWS access keys, GitHub, GitLab, OpenAI, Anthropic, Stripe, Slack and Google keys, private keys, JWTs, and values assigned to names such as `password` and `api_key` |
+
+A number is checked against its own check digit where the format has one. A
+digit-only identifier with no check digit needs a nearby word that names it,
+such as `SSN` or `Steuer-ID`. A passport number needs a word such as
+`passport` or `Reisepass` near it.
+
+## What it does not find
+
+- Names.
+- Street addresses.
+- US ZIP codes.
+- Corsican social security numbers, which write 2A or 2B for the department.
+- Identity card machine-readable zones, which have three lines.
+
+Rules can miss data. This reduces what leaves your machine. It is not a
+compliance guarantee.
+
+## Speed
+
+Apple M2, one core per benchmark.
+
+| Work | Time |
+| --- | --- |
+| Library, 1 MB of mixed prose and code | 21 ms |
+| Library, 1 MB with nothing to find | 5.6 ms |
+| Library, 1 MB dense with findings | 140 ms |
+| Proxy, 11 KB request body | 0.44 ms |
+| Same 11 KB request direct to the provider | 0.05 ms |
+| Proxy, 201 KB request body | 3.8 ms |
+| Same 201 KB request direct to the provider | 0.09 ms |
+
+Run `go test -bench . -benchmem ./...` to reproduce the numbers on your
+machine.
+
+## Memory
+
+The original values live only in the memory of the process, for one request.
+Go cannot reliably wipe a string, so the values stay until the garbage
+collector reuses that memory. Run the proxy on your own machine.
+
+## Ports
+
+Ports in other languages share the corpus in `testdata/cases.json`.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. Report a
+security problem through [SECURITY.md](SECURITY.md). The code is under the
+[MIT licence](LICENSE).
