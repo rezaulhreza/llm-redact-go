@@ -512,7 +512,7 @@ func TestGatewayClientCancel(t *testing.T) {
 	select {
 	case <-canceled:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the upstream context was not canceled")
+		t.Fatal("the upstream context was not cancelled")
 	}
 
 	select {
@@ -537,6 +537,7 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		{name: "credential", cfg: Config{Upstreams: map[string]string{"a": "https://user:pass@example.com"}, Policy: redact.NewPolicy()}, want: "credential"},
 		{name: "query", cfg: Config{Upstreams: map[string]string{"a": "https://example.com?x=1"}, Policy: redact.NewPolicy()}, want: "query"},
 		{name: "route with slash", cfg: Config{Upstreams: map[string]string{"a/b": "https://example.com"}, Policy: redact.NewPolicy()}, want: "route name"},
+		{name: "negative body limit", cfg: Config{Upstreams: map[string]string{"a": "https://example.com"}, Policy: redact.NewPolicy(), MaxBodyBytes: -1}, want: "MaxBodyBytes"},
 	}
 
 	for _, test := range tests {

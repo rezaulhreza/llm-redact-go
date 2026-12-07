@@ -60,6 +60,10 @@ func New(cfg Config) (*Gateway, error) {
 		return nil, errors.New("gateway: at least one upstream is required")
 	}
 
+	if cfg.MaxBodyBytes < 0 {
+		return nil, errors.New("gateway: MaxBodyBytes must not be negative")
+	}
+
 	routes := make(map[string]*url.URL, len(cfg.Upstreams))
 
 	for name, origin := range cfg.Upstreams {
@@ -523,7 +527,9 @@ func writeGatewayError(w http.ResponseWriter, status int, message, code string, 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 
+	// Both shapes hold only strings, so the marshal cannot fail.
 	var body []byte
+
 	if format == formatAnthropic {
 		body, _ = json.Marshal(providerError{
 			Type:  "error",
