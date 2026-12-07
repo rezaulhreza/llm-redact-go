@@ -33,8 +33,18 @@ func redactForm(data []byte, session *redact.Session) ([]byte, error) {
 		return nil, err
 	}
 
+	changed := false
+
 	for index := range pairs {
-		pairs[index].value = redacted[index]
+		if redacted[index] != pairs[index].value {
+			pairs[index].value = redacted[index]
+
+			changed = true
+		}
+	}
+
+	if !changed {
+		return data, nil
 	}
 
 	return []byte(encodeForm(pairs)), nil

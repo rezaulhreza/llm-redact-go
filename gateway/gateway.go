@@ -305,6 +305,10 @@ func (gateway *Gateway) inspectBody(data []byte, media string, session *redact.S
 			return nil, err
 		}
 
+		if redacted == string(data) {
+			return data, nil
+		}
+
 		return []byte(redacted), nil
 	case isForm:
 		return redactForm(data, session)
