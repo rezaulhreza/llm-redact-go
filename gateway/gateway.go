@@ -174,6 +174,10 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// One session per request is correct. Each request carries the whole
+	// conversation with the real values, and labels are numbered in document
+	// order, so the same value gets the same label in every request. The same
+	// session restores the reply.
 	session := gateway.policy.Session()
 	state := &requestState{
 		upstream: upstream,

@@ -1032,3 +1032,36 @@ func TestHandleUpstreamErrorShape(t *testing.T) {
 		})
 	}
 }
+
+func TestGatewaySameValueSameLabelAcrossTurns(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	turnOne := `{"model":"m","messages":[{"role":"user","content":"my email is first@example.com"}]}`
+	post(t, gateway.Client(), gateway.URL+"/anthropic/v1/messages", "application/json", []byte(turnOne))
+
+	sentOne := string(fake.lastCall(t).body)
+	if !strings.Contains(sentOne, "[EMAIL_1]") || strings.Contains(sentOne, "first@example.com") {
+		t.Fatalf("turn 1 body = %s, want the label and no address", sentOne)
+	}
+
+	// A client sends the history back with the real values, because that is
+	// what it received. The new request must number the same value the same.
+	turnTwo := `{"model":"m","messages":[{"role":"user","content":"my email is first@example.com"},{"role":"assistant","content":"noted"},{"role":"user","content":"second@example.com"}]}`
+	post(t, gateway.Client(), gateway.URL+"/anthropic/v1/messages", "application/json", []byte(turnTwo))
+
+	sentTwo := string(fake.lastCall(t).body)
+	if strings.Count(sentTwo, "[EMAIL_1]") != 1 || strings.Count(sentTwo, "[EMAIL_2]") != 1 {
+		t.Errorf("turn 2 body = %s, want [EMAIL_1] then [EMAIL_2]", sentTwo)
+	}
+
+	for _, address := range []string{"first@example.com", "second@example.com"} {
+		if strings.Contains(sentTwo, address) {
+			t.Errorf("turn 2 body holds %q", address)
+		}
+	}
+}
