@@ -152,6 +152,7 @@ func TestDetect(t *testing.T) {
 	}{
 		{name: "word", document: wordFixture(t), want: Word, ok: true},
 		{name: "excel", document: excelFixture(t), want: Excel, ok: true},
+		{name: "powerpoint", document: powerpointFixture(t), want: PowerPoint, ok: true},
 		{name: "plain zip", document: buildZip(t, []entry{{name: "a.txt", data: "hello"}}), ok: false},
 		{name: "garbage", document: []byte("not a zip"), ok: false},
 	}
@@ -286,6 +287,30 @@ func TestRedactExcel(t *testing.T) {
 	checkEntries(t, document, output)
 }
 
+func TestRedactPowerPoint(t *testing.T) {
+	t.Parallel()
+
+	document := powerpointFixture(t)
+
+	output, err := Redact(redact.NewPolicy().Session(), document)
+	if err != nil {
+		t.Fatalf("Redact() error = %v", err)
+	}
+
+	for _, name := range []string{"ppt/slides/slide1.xml", "ppt/notesSlides/notesSlide1.xml"} {
+		part := string(archiveEntry(t, output, name))
+		if strings.Contains(part, "slide@example.com") || strings.Contains(part, "notes@example.com") {
+			t.Errorf("%s holds an address: %s", name, part)
+		}
+
+		if !strings.Contains(part, "[EMAIL_1]") && !strings.Contains(part, "[EMAIL_2]") {
+			t.Errorf("%s holds no label: %s", name, part)
+		}
+	}
+
+	checkEntries(t, document, output)
+}
+
 func TestRedactSafety(t *testing.T) {
 	t.Parallel()
 
@@ -361,5 +386,56 @@ func excelFixture(t *testing.T) []byte {
 		{name: "xl/sharedStrings.xml", data: `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>sam@example.com</t></si></sst>`},
 		{name: "xl/worksheets/sheet1.xml", data: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1"><v>4111111111111111</v></c><c r="C1"><is><t>inline sam@example.com</t></is></c></row></sheetData></worksheet>`},
 		{name: "xl/media/image1.png", data: "image"},
+	})
+}
+
+// powerpointContentTypes is the content types part of a PowerPoint file.
+const powerpointContentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
+</Types>`
+
+func powerpointFixture(t *testing.T) []byte {
+	t.Helper()
+
+	return buildZip(t, []entry{
+		{name: "[Content_Types].xml", data: powerpointContentTypes},
+		{name: "ppt/presentation.xml", data: `<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>`},
+		{name: "ppt/slides/slide1.xml", data: `<p:sld xmlns:p="x" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>slide</a:t></a:r><a:r><a:t>@example.com</a:t></a:r></a:p></p:sld>`},
+		{name: "ppt/notesSlides/notesSlide1.xml", data: `<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>notes@example.com</a:t></a:r></a:p></p:notes>`},
+	})
+}
+
+func FuzzTextRewriter(f *testing.F) {
+	f.Add("<w:p><w:r><w:t>hello</w:t></w:r></w:p>")
+	f.Add("<w:p><w:r><w:t>a[EMAIL_1]b</w:t></w:r></w:p>")
+
+	f.Fuzz(func(_ *testing.T, input string) {
+		item := &part{data: []byte(input)}
+
+		turns, err := parsePart(item, partWord)
+		if err != nil {
+			return
+		}
+
+		session := redact.NewPolicy().Session()
+		inputs := make([]string, len(turns))
+
+		for index, turn := range turns {
+			inputs[index] = turn.input
+		}
+
+		outputs, err := session.Turns(inputs)
+		if err != nil {
+			return
+		}
+
+		for index, turn := range turns {
+			turn.output = outputs[index]
+			turn.edits = editsForTurn(session, turn)
+		}
+
+		_ = applyEdits(item.data, buildEdits(item))
 	})
 }

@@ -247,6 +247,8 @@ func detectFormat(reader *zip.Reader) (Format, bool) {
 		return Word, true
 	case hasEntry(reader, "xl/workbook.xml") && bytes.Contains(content, []byte("spreadsheetml.sheet.main+xml")):
 		return Excel, true
+	case hasEntry(reader, "ppt/presentation.xml") && bytes.Contains(content, []byte("presentationml.presentation.main+xml")):
+		return PowerPoint, true
 	}
 
 	return Unknown, false
@@ -374,6 +376,9 @@ func partKindFor(name string) (partKind, bool) {
 		name == "word/endnotes.xml",
 		name == "word/comments.xml":
 		return partWord, true
+	case strings.HasPrefix(name, "ppt/slides/slide") && strings.HasSuffix(name, ".xml"),
+		strings.HasPrefix(name, "ppt/notesSlides/notesSlide") && strings.HasSuffix(name, ".xml"):
+		return partPowerPoint, true
 	case name == "xl/sharedStrings.xml":
 		return partExcelStrings, true
 	case strings.HasPrefix(name, "xl/worksheets/") && strings.HasSuffix(name, ".xml"):

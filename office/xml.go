@@ -17,6 +17,7 @@ type partKind uint8
 
 const (
 	partWord partKind = iota + 1
+	partPowerPoint
 	partExcelStrings
 	partExcelSheet
 	partProps
@@ -54,6 +55,8 @@ func parsePart(item *part, kind partKind) ([]*turn, error) {
 	switch kind {
 	case partWord:
 		return parseParagraphs(item, "<w:p", "</w:p>", "<w:t", "</w:t>"), nil
+	case partPowerPoint:
+		return parseParagraphs(item, "<a:p", "</a:p>", "<a:t", "</a:t>"), nil
 	case partExcelStrings:
 		return parseContainers(item, "<si", "</si>"), nil
 	case partExcelSheet:
