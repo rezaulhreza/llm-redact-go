@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project are recorded in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
+and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-07
+
+### Added
+
+- The `redact` package, with a policy per kind and a session per conversation.
+- Detectors for card data, bank details, email addresses, phone numbers, UK
+  postcodes, national identifiers for 14 countries, travel documents and
+  credentials.
+- Restore for a buffered reply and for a reply that arrives as a stream.
+- The `gateway` package, a local proxy for the Anthropic Messages, OpenAI Chat
+  Completions and OpenAI Responses wire formats.
+- Fail-closed handling for a body that the proxy cannot read or decode.
+- The `llm-redact` command, with `serve`, `check` and `version`.
+- A shared test corpus in `testdata/cases.json` for ports to other languages.
+
+[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rezaulhreza/llm-redact-go/releases/tag/v0.1.0
