@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -27,7 +28,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "check":
 		return runCheck(args[1:], stdin, stdout, stderr)
 	case "version":
-		_, _ = fmt.Fprintln(stdout, version)
+		_, _ = fmt.Fprintln(stdout, buildVersion())
 
 		return 0
 	case "help", "-h", "--help":
@@ -54,4 +55,19 @@ Usage
 serve runs the local proxy. The default address is 127.0.0.1:8787.
 check redacts a file, or standard input, and reports what it found.
 `)
+}
+
+// buildVersion returns the version set at build time. A binary built with
+// go install has no such value, so it falls back to the module version that
+// the Go toolchain records in the binary.
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+
+	return version
 }
