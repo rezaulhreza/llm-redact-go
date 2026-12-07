@@ -1,6 +1,9 @@
 package redact
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Finding reports one value that a call found.
 //
@@ -63,11 +66,12 @@ func joinWords(parts []string) string {
 // article returns "a" or "an" for a kind name. A name that starts with "u" is
 // read with a consonant sound, as in "a US SSN" or "a UK NI number".
 func article(name string) string {
-	if name == "" {
+	first, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
 		return "a"
 	}
 
-	if strings.ContainsRune("aeio", rune(name[0])) {
+	if strings.ContainsRune("aeio", first) {
 		return "an"
 	}
 
