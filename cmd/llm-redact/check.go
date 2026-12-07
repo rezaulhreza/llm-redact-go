@@ -1,0 +1,183 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+
+	redact "github.com/rezaulhreza/llm-redact-go"
+)
+
+// findingJSON is the command line form of one finding.
+type findingJSON struct {
+	Kind   string `json:"kind"`
+	Action string `json:"action"`
+	Label  string `json:"label,omitempty"`
+	Start  int    `json:"start"`
+	End    int    `json:"end"`
+}
+
+// runCheck redacts one input and reports what it found. It returns 0 when
+// nothing was masked, 1 when a value was masked, and 2 when the input is not
+// readable or the policy blocks it.
+func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("check", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+
+	configPath := flags.String("config", "", "YAML config file")
+	asJSON := flags.Bool("json", false, "print findings as JSON on standard error")
+
+	flags.Usage = func() {
+		_, _ = fmt.Fprintln(stderr, "Usage: llm-redact check [-config file] [-json] [file|-]")
+
+		flags.PrintDefaults()
+	}
+
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+
+		return 2
+	}
+
+	path := "-"
+
+	if flags.NArg() > 1 {
+		_, _ = fmt.Fprintln(stderr, "llm-redact check: take one file name, or - for standard input")
+
+		return 2
+	}
+
+	if flags.NArg() == 1 {
+		path = flags.Arg(0)
+	}
+
+	data, err := readInput(path, stdin)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	policy, err := cfg.policy()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	session := policy.Session()
+
+	redacted, err := session.Text(string(data))
+
+	var blocked *redact.BlockedError
+	if errors.As(err, &blocked) {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	if _, err := io.WriteString(stdout, redacted); err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 1
+	}
+
+	findings := session.Findings()
+	writeSummary(findings, *asJSON, stderr)
+
+	if slices.ContainsFunc(findings, func(finding redact.Finding) bool {
+		return finding.Action == redact.Mask
+	}) {
+		return 1
+	}
+
+	return 0
+}
+
+// readInput reads the named file, or standard input for "-".
+func readInput(path string, stdin io.Reader) ([]byte, error) {
+	if path == "-" {
+		return io.ReadAll(stdin)
+	}
+
+	return os.ReadFile(path) //nolint:gosec // the user names the file to read
+}
+
+// writeSummary writes one line per kind, or the findings as JSON.
+func writeSummary(findings []redact.Finding, asJSON bool, w io.Writer) {
+	if asJSON {
+		encoded := make([]findingJSON, len(findings))
+
+		for index, finding := range findings {
+			encoded[index] = findingJSON{
+				Kind:   finding.Kind.String(),
+				Action: finding.Action.String(),
+				Label:  finding.Label,
+				Start:  finding.Start,
+				End:    finding.End,
+			}
+		}
+
+		encoder := json.NewEncoder(w)
+		encoder.SetIndent("", "  ")
+		_ = encoder.Encode(encoded)
+
+		return
+	}
+
+	if len(findings) == 0 {
+		_, _ = io.WriteString(w, "no findings\n")
+
+		return
+	}
+
+	type count struct {
+		kind   string
+		action string
+		total  int
+	}
+
+	counts := make([]count, 0, 4)
+
+	for _, finding := range findings {
+		kind := finding.Kind.String()
+		action := finding.Action.String()
+		found := false
+
+		for index := range counts {
+			if counts[index].kind == kind && counts[index].action == action {
+				counts[index].total++
+				found = true
+
+				break
+			}
+		}
+
+		if !found {
+			counts = append(counts, count{kind: kind, action: action, total: 1})
+		}
+	}
+
+	for _, each := range counts {
+		_, _ = fmt.Fprintf(w, "%s: %d %s\n", each.kind, each.total, each.action)
+	}
+}

@@ -1,0 +1,34 @@
+# A local redacting proxy in front of several model providers.
+#
+# Start it with
+#
+#   llm-redact serve -config config.yaml
+#
+# Then point each client at the local address and add the route as the first
+# path segment. The route name is yours, so any name works for any provider.
+#
+#   Claude Code      ANTHROPIC_BASE_URL=http://127.0.0.1:8787/anthropic
+#   Codex            base_url = "http://127.0.0.1:8787/openai/v1"
+#   OpenRouter       baseURL  = "http://127.0.0.1:8787/openrouter/api/v1"
+#   Ollama           baseURL  = "http://127.0.0.1:8787/ollama/v1"
+#
+# The policy masks everything except the kinds that are blocked. A blocked
+# request never reaches the provider, and the client gets the provider's own
+# error shape.
+
+listen: 127.0.0.1:8787
+
+upstreams:
+  anthropic: https://api.anthropic.com
+  openai: https://api.openai.com
+  openrouter: https://openrouter.ai/api
+  ollama: http://localhost:11434
+
+policy:
+  # mask, block, allow or audit. Mask is the default for every kind.
+  default: mask
+  # Kind names and groups. Groups are secrets, personal_data, national_ids
+  # and travel_documents. Every kind name from the redact package works too.
+  block: [secrets]
+  allow: []
+  audit: []
