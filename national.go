@@ -33,9 +33,11 @@ type idRule struct {
 	normalise func(string) string
 	// valid applies the official check digit and the structural rules.
 	valid func(string) bool
-	// context holds the words that make a bare number sensitive. A nil
-	// context means the format is distinctive enough on its own.
-	context *regexp.Regexp
+	// contextWords name the kind in text. The expression in context is built
+	// from them at start up, so the rule and the question that asks for the
+	// value share one word list.
+	contextWords []keyword
+	context      *regexp.Regexp
 	// groupedAlone is true when a number written with separators is
 	// distinctive enough without a context word.
 	groupedAlone bool
@@ -75,10 +77,10 @@ var nationalRules = []idRule{
 	{
 		kind:      USSocialSecurity,
 		minDigits: 9, maxDigits: 9,
-		pattern:   regexp.MustCompile(`\b[0-9]{9}\b`),
-		normalise: digitsOnly,
-		valid:     usSocialSecurityValid,
-		context:   usSocialSecurityContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{9}\b`),
+		normalise:    digitsOnly,
+		valid:        usSocialSecurityValid,
+		contextWords: ssnWords,
 	},
 	// An ITIN. The fourth and fifth digits are 70 to 88 and the area is 900
 	// to 999, which no social security number uses.
@@ -92,10 +94,10 @@ var nationalRules = []idRule{
 	{
 		kind:      USITIN,
 		minDigits: 9, maxDigits: 9,
-		pattern:   regexp.MustCompile(`\b9[0-9]{8}\b`),
-		normalise: digitsOnly,
-		valid:     usITINValid,
-		context:   usITINContext,
+		pattern:      regexp.MustCompile(`\b9[0-9]{8}\b`),
+		normalise:    digitsOnly,
+		valid:        usITINValid,
+		contextWords: itinWords,
 	},
 	// An employer identification number. It has no check digit and its
 	// format is the same as any two groups of digits, so a context word is
@@ -103,10 +105,10 @@ var nationalRules = []idRule{
 	{
 		kind:      USEmployerID,
 		minDigits: 9, maxDigits: 9,
-		pattern:   regexp.MustCompile(`\b[0-9]{2}-[0-9]{7}\b`),
-		normalise: digitsOnly,
-		valid:     usEmployerIDValid,
-		context:   usEmployerIDContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{2}-[0-9]{7}\b`),
+		normalise:    digitsOnly,
+		valid:        usEmployerIDValid,
+		contextWords: einWords,
 	},
 	// A Canadian social insurance number, in the 123 456 789 form or as nine
 	// digits. It passes the Luhn check, like a card number, which on its own
@@ -114,10 +116,10 @@ var nationalRules = []idRule{
 	{
 		kind:      CanadaSIN,
 		minDigits: 9, maxDigits: 9,
-		pattern:   regexp.MustCompile(`\b[0-9]{3}[ -]?[0-9]{3}[ -]?[0-9]{3}\b`),
-		normalise: digitsOnly,
-		valid:     canadaSINValid,
-		context:   canadaSINContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{3}[ -]?[0-9]{3}[ -]?[0-9]{3}\b`),
+		normalise:    digitsOnly,
+		valid:        canadaSINValid,
+		contextWords: sinWords,
 	},
 	// A UK National Insurance number, two letters, six digits and a final
 	// letter. It has no check digit, but no other identifier uses this shape.
@@ -134,10 +136,10 @@ var nationalRules = []idRule{
 	{
 		kind:      GermanyTaxID,
 		minDigits: 11, maxDigits: 11,
-		pattern:   regexp.MustCompile(`\b[1-9][0-9]{10}\b`),
-		normalise: digitsOnly,
-		valid:     germanyTaxIDValid,
-		context:   germanyTaxIDContext,
+		pattern:      regexp.MustCompile(`\b[1-9][0-9]{10}\b`),
+		normalise:    digitsOnly,
+		valid:        germanyTaxIDValid,
+		contextWords: deWords,
 	},
 	// A French social security number, thirteen digits and a two digit key
 	// that is 97 minus the number modulo 97. The spaced form is distinctive,
@@ -148,7 +150,7 @@ var nationalRules = []idRule{
 		pattern:      regexp.MustCompile(`\b[1-48] ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[0-9]{3} ?[0-9]{3} ?[0-9]{2}\b`),
 		normalise:    digitsOnly,
 		valid:        franceNIRValid,
-		context:      franceNIRContext,
+		contextWords: frWords,
 		groupedAlone: true,
 	},
 	// A Spanish DNI or NIE, eight digits and a letter, where the letter is
@@ -175,20 +177,20 @@ var nationalRules = []idRule{
 	{
 		kind:      NetherlandsBSN,
 		minDigits: 9, maxDigits: 9,
-		pattern:   regexp.MustCompile(`\b[0-9]{9}\b`),
-		normalise: digitsOnly,
-		valid:     netherlandsBSNValid,
-		context:   netherlandsBSNContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{9}\b`),
+		normalise:    digitsOnly,
+		valid:        netherlandsBSNValid,
+		contextWords: nlWords,
 	},
 	// A Polish PESEL, eleven digits with a check digit and a date in the
 	// first six. A context word is required.
 	{
 		kind:      PolandPESEL,
 		minDigits: 11, maxDigits: 11,
-		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
-		normalise: digitsOnly,
-		valid:     polandPESELValid,
-		context:   polandPESELContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{11}\b`),
+		normalise:    digitsOnly,
+		valid:        polandPESELValid,
+		contextWords: plWords,
 	},
 	// A Swedish personal identity number, ten digits with a dash or plus, or
 	// twelve digits. The Luhn check and the date in the first six digits
@@ -203,10 +205,10 @@ var nationalRules = []idRule{
 	{
 		kind:      SwedenPersonalNumber,
 		minDigits: 12, maxDigits: 12,
-		pattern:   regexp.MustCompile(`\b(?:19|20)[0-9]{6}[-+]?[0-9]{4}\b`),
-		normalise: digitsOnly,
-		valid:     swedenPersonalNumberValid,
-		context:   swedenPersonalNumberContext,
+		pattern:      regexp.MustCompile(`\b(?:19|20)[0-9]{6}[-+]?[0-9]{4}\b`),
+		normalise:    digitsOnly,
+		valid:        swedenPersonalNumberValid,
+		contextWords: seWords,
 	},
 	// A Belgian national number, eleven digits with a check number that is
 	// the first nine modulo 97. The grouped form is distinctive, and the
@@ -216,7 +218,7 @@ var nationalRules = []idRule{
 		pattern:      regexp.MustCompile(`\b[0-9]{2}[. ]?[0-9]{2}[. ]?[0-9]{2}[-. ]?[0-9]{3}[-. ]?[0-9]{2}\b`),
 		normalise:    digitsOnly,
 		valid:        belgiumNationalNumberValid,
-		context:      belgiumNationalNumberContext,
+		contextWords: beWords,
 		groupedAlone: true,
 	},
 	// An Australian tax file number, eight or nine digits with a weighted
@@ -225,10 +227,10 @@ var nationalRules = []idRule{
 	{
 		kind:      AustraliaTFN,
 		minDigits: 8, maxDigits: 9,
-		pattern:   regexp.MustCompile(`\b[0-9]{3} ?[0-9]{3} ?[0-9]{2,3}\b`),
-		normalise: digitsOnly,
-		valid:     australiaTFNValid,
-		context:   australiaTFNContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{3} ?[0-9]{3} ?[0-9]{2,3}\b`),
+		normalise:    digitsOnly,
+		valid:        australiaTFNValid,
+		contextWords: tfnWords,
 	},
 	// An Australian Medicare number, usually ten digits with the issue digit
 	// after them. The ninth digit is a check digit. Ten digits alone look
@@ -236,10 +238,10 @@ var nationalRules = []idRule{
 	{
 		kind:      AustraliaMedicare,
 		minDigits: 10, maxDigits: 11,
-		pattern:   regexp.MustCompile(`\b[2-6][0-9]{3} ?[0-9]{5} ?[0-9](?: ?[0-9])?\b`),
-		normalise: digitsOnly,
-		valid:     australiaMedicareValid,
-		context:   australiaMedicareContext,
+		pattern:      regexp.MustCompile(`\b[2-6][0-9]{3} ?[0-9]{5} ?[0-9](?: ?[0-9])?\b`),
+		normalise:    digitsOnly,
+		valid:        australiaMedicareValid,
+		contextWords: medicareWords,
 	},
 	// An Australian business number in the written form, with spaces between
 	// the groups. Eleven digits with a weighted check against modulus 89.
@@ -257,10 +259,10 @@ var nationalRules = []idRule{
 	{
 		kind:      AustraliaABN,
 		minDigits: 11, maxDigits: 11,
-		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
-		normalise: digitsOnly,
-		valid:     australiaABNValid,
-		context:   australiaABNContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{11}\b`),
+		normalise:    digitsOnly,
+		valid:        australiaABNValid,
+		contextWords: abnWords,
 	},
 	// An Indian Aadhaar number, twelve digits with a Verhoeff check digit.
 	// Twelve digits alone are too common, so a context word is required.
@@ -268,10 +270,10 @@ var nationalRules = []idRule{
 	{
 		kind:      IndiaAadhaar,
 		minDigits: 12, maxDigits: 12,
-		pattern:   regexp.MustCompile(`\b[2-9][0-9]{3} ?[0-9]{4} ?[0-9]{4}\b`),
-		normalise: digitsOnly,
-		valid:     indiaAadhaarValid,
-		context:   indiaAadhaarContext,
+		pattern:      regexp.MustCompile(`\b[2-9][0-9]{3} ?[0-9]{4} ?[0-9]{4}\b`),
+		normalise:    digitsOnly,
+		valid:        indiaAadhaarValid,
+		contextWords: aadhaarWords,
 	},
 	// An Indian permanent account number, five letters, four digits and a
 	// letter. It has no check digit, but the shape is distinctive.
@@ -294,63 +296,38 @@ var nationalRules = []idRule{
 	{
 		kind:      BrazilCPF,
 		minDigits: 11, maxDigits: 11,
-		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
-		normalise: digitsOnly,
-		valid:     brazilCPFValid,
-		context:   brazilCPFContext,
+		pattern:      regexp.MustCompile(`\b[0-9]{11}\b`),
+		normalise:    digitsOnly,
+		valid:        brazilCPFValid,
+		contextWords: cpfWords,
 	},
 }
 
+// The words that name each national identifier. The rule that finds the
+// value and the question that asks for it share the list, so a spelling is
+// added in one place.
 var (
-	// "SSN", "social security number", "taxpayer identification number".
-	usSocialSecurityContext = regexp.MustCompile(`(?i)\b(?:ssn|social\s+security|taxpayer)\b`)
-	// "ITIN" and the words it stands for.
-	usITINContext = regexp.MustCompile(`(?i)\b(?:itin|individual\s+taxpayer)\b`)
-	// "EIN", "FEIN", "employer identification number", "federal tax id".
-	usEmployerIDContext = regexp.MustCompile(`(?i)\b(?:ein|fein|employer\s+identification|federal\s+tax\s+id)\b`)
-	// "SIN", "social insurance number", and the French name.
-	canadaSINContext = regexp.MustCompile(`(?i)\b(?:sin|social\s+insurance|assurance\s+sociale)\b`)
-	// "Steuer-ID", "Steueridentifikationsnummer", "Steuernummer", "tax id".
-	germanyTaxIDContext = regexp.MustCompile(`(?i)\b(?:steuer-?id(?:entifikationsnummer)?|steuernummer|identifikationsnummer|tax\s+id)\b`)
-	// The French names for the social security number and the health card.
-	franceNIRContext = regexp.MustCompile(`(?i)\b(?:nir|s[ée]curit[ée]\s+sociale|assurance\s+maladie|carte\s+vitale)\b`)
-	// "BSN", "burgerservicenummer", "sofinummer".
-	netherlandsBSNContext = regexp.MustCompile(`(?i)\b(?:bsn|burgerservicenummer|sofi-?nummer)\b`)
-	// "PESEL" and "numer PESEL".
-	polandPESELContext = regexp.MustCompile(`(?i)\bpesel\b`)
-	// "personnummer" and the coordination number.
-	swedenPersonalNumberContext = regexp.MustCompile(`(?i)\b(?:personnummer|samordningsnummer)\b`)
-	// "rijksregisternummer", "registre national", "national number".
-	belgiumNationalNumberContext = regexp.MustCompile(`(?i)\b(?:rijksregisternummer|registre\s+national|national\s+number)\b`)
-	// "TFN" and "tax file number".
-	australiaTFNContext = regexp.MustCompile(`(?i)\b(?:tfn|tax\s+file\s+number)\b`)
-	// "Medicare" and "Medicare number".
-	australiaMedicareContext = regexp.MustCompile(`(?i)\bmedicare\b`)
-	// "ABN" and "Australian Business Number".
-	australiaABNContext = regexp.MustCompile(`(?i)\b(?:abn|australian\s+business\s+number)\b`)
-	// "Aadhaar", "Aadhar" and "UIDAI".
-	indiaAadhaarContext = regexp.MustCompile(`(?i)\b(?:aadhaar|aadhar|uidai)\b`)
-	// "CPF".
-	brazilCPFContext = regexp.MustCompile(`(?i)\bcpf\b`)
+	ssnWords      = []keyword{keywordSSN, keywordSocialSecurity, keywordTaxpayer}
+	itinWords     = []keyword{keywordITIN, keywordIndividualTaxpayer}
+	einWords      = []keyword{keywordEIN, keywordEmployer, keywordFederal}
+	sinWords      = []keyword{keywordSIN, keywordSocialInsurance, keywordAssuranceSociale}
+	deWords       = []keyword{keywordSteuer, keywordIdentifikation, keywordTaxID}
+	frWords       = []keyword{keywordNIR, keywordSecurite, keywordAssuranceMaladie, keywordVitale}
+	nlWords       = []keyword{keywordBSN, keywordBurgerservice, keywordSofi}
+	plWords       = []keyword{keywordPESEL}
+	seWords       = []keyword{keywordPersonnummer, keywordSamordning}
+	beWords       = []keyword{keywordRijks, keywordRegistre, keywordNationalNumber}
+	tfnWords      = []keyword{keywordTFN, keywordTaxFile}
+	medicareWords = []keyword{keywordMedicare}
+	abnWords      = []keyword{keywordABN, keywordAustralian}
+	aadhaarWords  = []keyword{keywordAadhaar, keywordAadhar, keywordUIDAI}
+	cpfWords      = []keyword{keywordCPF}
 )
 
 // numericRules groups the numeric rules by the length of their digits, so a
-// run is only tried against the rules that can match its length.
-var numericRules = func() [16][]idRule {
-	var byLength [16][]idRule
-
-	for _, rule := range nationalRules {
-		if rule.wordBased {
-			continue
-		}
-
-		for length := rule.minDigits; length <= rule.maxDigits && length < len(byLength); length++ {
-			byLength[length] = append(byLength[length], rule)
-		}
-	}
-
-	return byLength
-}()
+// run is only tried against the rules that can match its length. The table is
+// filled at start up, after the context expressions are built.
+var numericRules [16][]idRule
 
 // nationalIDs finds national identifiers in every turn. A numeric value is
 // tried around each run of digits, and a value that is one word is tried on

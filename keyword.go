@@ -2,6 +2,7 @@ package redact
 
 import (
 	"math/bits"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -24,25 +25,29 @@ const (
 	keywordEmail
 	keywordSecurityCode
 	keywordCVV
+	keywordCodeDigits
 	keywordExpiry
 	keywordSortCode
 	keywordAccount
 	keywordBirth
 	keywordDob
 	keywordSSN
-	keywordSocial
+	keywordSocialSecurity
 	keywordTaxpayer
 	keywordITIN
+	keywordIndividualTaxpayer
 	keywordEIN
 	keywordEmployer
 	keywordFederal
 	keywordSIN
+	keywordSocialInsurance
 	keywordSteuer
 	keywordIdentifikation
 	keywordTaxID
 	keywordNIR
 	keywordSecurite
-	keywordAssurance
+	keywordAssuranceMaladie
+	keywordAssuranceSociale
 	keywordVitale
 	keywordBSN
 	keywordBurgerservice
@@ -88,9 +93,10 @@ const (
 	keywordCount
 )
 
-// keywordWords lists the words that set each keyword. A word is matched at a
-// word start with ASCII case folded, so "AKIA" and "akia" both set the AWS
-// keyword.
+// keywordWords lists the words that set each keyword. A keyword is the single
+// home of a word, so the expression a detector matches and the fast pre-check
+// that skips the detector are built from the same list. A phrase keeps its
+// words in order, and the spaces between them match any run of white space.
 var keywordWords = [keywordCount][]string{
 	keywordNumberWord: {
 		"zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight",
@@ -98,70 +104,149 @@ var keywordWords = [keywordCount][]string{
 		"seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty",
 		"sixty", "seventy", "eighty", "ninety", "double", "triple",
 	},
-	keywordEmail:          {"email", "e-mail", "mail"},
-	keywordSecurityCode:   {"security", "verification"},
-	keywordCVV:            {"cvv", "cvc", "cv2"},
-	keywordExpiry:         {"expir", "valid"},
-	keywordSortCode:       {"sort"},
-	keywordAccount:        {"account"},
-	keywordBirth:          {"birth", "born"},
-	keywordDob:            {"dob"},
-	keywordSSN:            {"ssn"},
-	keywordSocial:         {"social"},
-	keywordTaxpayer:       {"taxpayer"},
-	keywordITIN:           {"itin"},
-	keywordEIN:            {"ein", "fein"},
-	keywordEmployer:       {"employer"},
-	keywordFederal:        {"federal"},
-	keywordSIN:            {"sin"},
-	keywordSteuer:         {"steuer"},
-	keywordIdentifikation: {"identifikationsnummer"},
-	keywordTaxID:          {"tax"},
-	keywordNIR:            {"nir"},
-	keywordSecurite:       {"sécurité", "securite"},
-	keywordAssurance:      {"assurance"},
-	keywordVitale:         {"vitale"},
-	keywordBSN:            {"bsn"},
-	keywordBurgerservice:  {"burgerservicenummer"},
-	keywordSofi:           {"sofi"},
-	keywordPESEL:          {"pesel"},
-	keywordPersonnummer:   {"personnummer"},
-	keywordSamordning:     {"samordningsnummer"},
-	keywordRijks:          {"rijksregisternummer"},
-	keywordRegistre:       {"registre"},
-	keywordNationalNumber: {"national"},
-	keywordTFN:            {"tfn"},
-	keywordTaxFile:        {"tax"},
-	keywordMedicare:       {"medicare"},
-	keywordAadhaar:        {"aadhaar"},
-	keywordAadhar:         {"aadhar"},
-	keywordUIDAI:          {"uidai"},
-	keywordCPF:            {"cpf"},
-	keywordABN:            {"abn"},
-	keywordAustralian:     {"australian"},
-	keywordPassport:       {"passport"},
-	keywordReisepass:      {"reisepass"},
-	keywordPasseport:      {"passeport"},
-	keywordPasaporte:      {"pasaporte"},
-	keywordPassaporto:     {"passaporto"},
-	keywordPaspoort:       {"paspoort"},
-	keywordPaszport:       {"paszport"},
-	keywordAWSKey:         {"akia", "asia", "abia", "acca", "a3t"},
-	keywordGitHub:         {"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"},
-	keywordGitLab:         {"glpat-", "gldt-", "glrt-", "glptt-", "glft-", "glimt-", "glcbt-", "gloas-"},
-	keywordSK:             {"sk-", "sk_"},
-	keywordStripe:         {"rk_live_", "rk_test_"},
-	keywordSlack:          {"xox"},
-	keywordGoogleKey:      {"aiza"},
-	keywordJWT:            {"eyj"},
-	keywordPrivateKey:     {"-----begin"},
-	keywordPassword:       {"password", "passwd", "pwd", "passphrase"},
-	keywordSecretWord:     {"secret"},
-	keywordAPIKey:         {"api_key", "api-key", "apikey"},
-	keywordAccessKey:      {"access_key", "access-key"},
-	keywordAuthToken:      {"auth_token", "auth-token"},
-	keywordClientSecret:   {"client_secret"},
-	keywordToken:          {"token"},
+	keywordEmail:              {"email", "e-mail", "email address"},
+	keywordSecurityCode:       {"security code", "card verification"},
+	keywordCVV:                {"cvv", "cvv2", "cvc", "cvc2", "cv2"},
+	keywordCodeDigits:         {"3-digit code", "3 digit code", "three-digit code", "three digit code", "4-digit code", "4 digit code", "four-digit code", "four digit code", "digits on the back"},
+	keywordExpiry:             {"expiry", "expiration", "card expires", "valid until", "valid thru", "valid through"},
+	keywordSortCode:           {"sort code", "sort-code", "sortcode"},
+	keywordAccount:            {"account number", "account no", "acc no"},
+	keywordBirth:              {"date of birth", "born on"},
+	keywordDob:                {"dob", "d.o.b"},
+	keywordSSN:                {"ssn"},
+	keywordSocialSecurity:     {"social security"},
+	keywordTaxpayer:           {"taxpayer"},
+	keywordITIN:               {"itin"},
+	keywordIndividualTaxpayer: {"individual taxpayer"},
+	keywordEIN:                {"ein", "fein"},
+	keywordEmployer:           {"employer identification"},
+	keywordFederal:            {"federal tax id"},
+	keywordSIN:                {"sin"},
+	keywordSocialInsurance:    {"social insurance"},
+	keywordSteuer:             {"steuer-id", "steuerid", "steueridentifikationsnummer", "steuernummer"},
+	keywordIdentifikation:     {"identifikationsnummer"},
+	keywordTaxID:              {"tax id"},
+	keywordNIR:                {"nir"},
+	keywordSecurite:           {"sécurité sociale", "securite sociale"},
+	keywordAssuranceMaladie:   {"assurance maladie"},
+	keywordVitale:             {"carte vitale"},
+	keywordBSN:                {"bsn"},
+	keywordBurgerservice:      {"burgerservicenummer"},
+	keywordSofi:               {"sofi-nummer", "sofinummer"},
+	keywordPESEL:              {"pesel"},
+	keywordPersonnummer:       {"personnummer"},
+	keywordSamordning:         {"samordningsnummer"},
+	keywordRijks:              {"rijksregisternummer"},
+	keywordRegistre:           {"registre national"},
+	keywordNationalNumber:     {"national number"},
+	keywordTFN:                {"tfn"},
+	keywordTaxFile:            {"tax file number"},
+	keywordMedicare:           {"medicare"},
+	keywordAadhaar:            {"aadhaar"},
+	keywordAadhar:             {"aadhar"},
+	keywordUIDAI:              {"uidai"},
+	keywordCPF:                {"cpf"},
+	keywordABN:                {"abn"},
+	keywordAustralian:         {"australian business number"},
+	keywordPassport:           {"passport"},
+	keywordReisepass:          {"reisepass"},
+	keywordPasseport:          {"passeport"},
+	keywordPasaporte:          {"pasaporte"},
+	keywordPassaporto:         {"passaporto"},
+	keywordPaspoort:           {"paspoort"},
+	keywordPaszport:           {"paszport"},
+	keywordAWSKey:             {"akia", "asia", "abia", "acca", "a3t"},
+	keywordGitHub:             {"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"},
+	keywordGitLab:             {"glpat-", "gldt-", "glrt-", "glptt-", "glft-", "glimt-", "glcbt-", "gloas-"},
+	keywordSK:                 {"sk-", "sk_"},
+	keywordStripe:             {"rk_live_", "rk_test_"},
+	keywordSlack:              {"xox"},
+	keywordGoogleKey:          {"aiza"},
+	keywordJWT:                {"eyj"},
+	keywordPrivateKey:         {"-----begin"},
+	keywordPassword:           {"password", "passwd", "pwd", "passphrase"},
+	keywordSecretWord:         {"secret"},
+	keywordAPIKey:             {"api_key", "api-key", "apikey"},
+	keywordAccessKey:          {"access_key", "access-key"},
+	keywordAuthToken:          {"auth_token", "auth-token"},
+	keywordClientSecret:       {"client_secret"},
+	keywordToken:              {"token"},
+}
+
+// keywordGates lists the short prefixes that the pre-check looks for. A gate
+// is a prefix of the words it guards, so a match at a word start is enough to
+// let the detector look, and the scan stays cheap. A keyword with no gate
+// uses its words, which are already short.
+var keywordGates = [keywordCount][]string{
+	keywordEmail:              {"email", "mail"},
+	keywordSecurityCode:       {"security"},
+	keywordCVV:                {"cvv", "cvc", "cv2"},
+	keywordCodeDigits:         {"digit"},
+	keywordExpiry:             {"expir", "valid"},
+	keywordSortCode:           {"sort"},
+	keywordAccount:            {"account"},
+	keywordBirth:              {"birth", "born"},
+	keywordDob:                {"dob"},
+	keywordSSN:                {"ssn"},
+	keywordSocialSecurity:     {"social"},
+	keywordTaxpayer:           {"taxpayer"},
+	keywordITIN:               {"itin"},
+	keywordIndividualTaxpayer: {"individual"},
+	keywordEIN:                {"ein", "fein"},
+	keywordEmployer:           {"employer"},
+	keywordFederal:            {"federal"},
+	keywordSIN:                {"sin"},
+	keywordSocialInsurance:    {"social"},
+	keywordSteuer:             {"steuer"},
+	keywordIdentifikation:     {"identifikationsnummer"},
+	keywordTaxID:              {"tax"},
+	keywordNIR:                {"nir"},
+	keywordSecurite:           {"sécurité", "securite"},
+	keywordAssuranceMaladie:   {"assurance"},
+	keywordAssuranceSociale:   {"assurance"},
+	keywordVitale:             {"vitale"},
+	keywordBSN:                {"bsn"},
+	keywordBurgerservice:      {"burgerservicenummer"},
+	keywordSofi:               {"sofi"},
+	keywordPESEL:              {"pesel"},
+	keywordPersonnummer:       {"personnummer"},
+	keywordSamordning:         {"samordningsnummer"},
+	keywordRijks:              {"rijksregisternummer"},
+	keywordRegistre:           {"registre"},
+	keywordNationalNumber:     {"national"},
+	keywordTFN:                {"tfn"},
+	keywordTaxFile:            {"tax"},
+	keywordMedicare:           {"medicare"},
+	keywordAadhaar:            {"aadhaar"},
+	keywordAadhar:             {"aadhar"},
+	keywordUIDAI:              {"uidai"},
+	keywordCPF:                {"cpf"},
+	keywordABN:                {"abn"},
+	keywordAustralian:         {"australian"},
+}
+
+// gateWords returns the words that the pre-check looks for.
+func gateWords(kind keyword) []string {
+	if len(keywordGates[kind]) > 0 {
+		return keywordGates[kind]
+	}
+
+	return keywordWords[kind]
+}
+
+// wordRegexp builds a whole-word expression from the words of the given
+// keywords. The detector and its pre-check therefore share one word list, and
+// a word is written once.
+func wordRegexp(kinds ...keyword) *regexp.Regexp {
+	var parts []string
+
+	for _, kind := range kinds {
+		for _, word := range keywordWords[kind] {
+			parts = append(parts, strings.Join(strings.Fields(word), `\s+`))
+		}
+	}
+
+	return regexp.MustCompile(`(?i)\b(?:` + strings.Join(parts, "|") + `)\b`)
 }
 
 // The states of a keyword in one turn.
@@ -190,8 +275,8 @@ var keywordBuckets = buildKeywordBuckets()
 func buildKeywordBuckets() [1024]keywordBucket {
 	var table [1024]keywordBucket
 
-	for id, words := range keywordWords {
-		for _, word := range words {
+	for id := range keywordWords {
+		for _, word := range gateWords(keyword(id)) {
 			if len(word) < 2 {
 				continue
 			}
@@ -303,7 +388,7 @@ func (a *analysis) matchMask(text string, mask uint64, base keyword) {
 			continue
 		}
 
-		for _, word := range keywordWords[id] {
+		for _, word := range gateWords(id) {
 			if hasPrefixFold(text, word) {
 				a.hits[id] = keywordPresent
 
@@ -388,4 +473,30 @@ func isWordByte(character byte) bool {
 	}
 
 	return character >= 128
+}
+
+// init builds the expressions that the detectors match from the same word
+// lists their pre-checks use.
+func init() {
+	for index := range requests {
+		requests[index].question = wordRegexp(requests[index].words...)
+	}
+
+	for index := range nationalRules {
+		if len(nationalRules[index].contextWords) > 0 {
+			nationalRules[index].context = wordRegexp(nationalRules[index].contextWords...)
+		}
+	}
+
+	passportRule.context = wordRegexp(passportRule.contextWords...)
+
+	for _, rule := range nationalRules {
+		if rule.wordBased {
+			continue
+		}
+
+		for length := rule.minDigits; length <= rule.maxDigits && length < len(numericRules); length++ {
+			numericRules[length] = append(numericRules[length], rule)
+		}
+	}
 }

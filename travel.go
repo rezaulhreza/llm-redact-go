@@ -14,18 +14,21 @@ import (
 // passportRule finds a passport number near a word that names a passport.
 // The number is six to nine letters and digits, with at least one digit.
 var passportRule = idRule{
-	kind:      Passport,
-	pattern:   regexp.MustCompile(`(?i)\b[A-Z0-9]{6,9}\b`),
-	normalise: compactID,
-	valid:     passportNumberValid,
-	context:   passportContext,
-	wordBased: true,
-	gates:     []keyword{keywordPassport, keywordReisepass, keywordPasseport, keywordPasaporte, keywordPassaporto, keywordPaspoort, keywordPaszport},
+	kind:         Passport,
+	pattern:      regexp.MustCompile(`(?i)\b[A-Z0-9]{6,9}\b`),
+	normalise:    compactID,
+	valid:        passportNumberValid,
+	contextWords: passportWords,
+	wordBased:    true,
+	gates:        []keyword{keywordPassport, keywordReisepass, keywordPasseport, keywordPasaporte, keywordPassaporto, keywordPaspoort, keywordPaszport},
 }
 
-// passportContext holds the word for a passport in the languages that a
+// passportWords hold the word for a passport in the languages that a
 // traveller is likely to type.
-var passportContext = regexp.MustCompile(`(?i)\b(?:passport|reisepass|passeport|pasaporte|passaporto|paspoort|paszport)\b`)
+var passportWords = []keyword{
+	keywordPassport, keywordReisepass, keywordPasseport, keywordPasaporte,
+	keywordPassaporto, keywordPaspoort, keywordPaszport,
+}
 
 // travelDocuments finds passport numbers and machine-readable zones.
 func (st *scan) travelDocuments() {
