@@ -162,12 +162,14 @@ func BenchmarkRequestRedaction(b *testing.B) {
 		label := fmt.Sprintf("%dKB", (len(body)+1023)/1024)
 
 		b.Run(label, func(b *testing.B) {
-			session := redact.NewPolicy().Session()
-
 			b.ReportAllocs()
 			b.SetBytes(int64(len(body)))
 
 			for b.Loop() {
+				// A request makes a new session, so findings do not grow over
+				// the benchmark and the numbers match one request.
+				session := redact.NewPolicy().Session()
+
 				if _, err := redactJSON(body, session); err != nil {
 					b.Fatalf("redactJSON() error = %v", err)
 				}
