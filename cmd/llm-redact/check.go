@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	redact "github.com/rezaulhreza/llm-redact-go"
+	"github.com/rezaulhreza/llm-redact-go/office"
 )
 
 // findingJSON is the command line form of one finding.
@@ -30,9 +31,10 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	configPath := flags.String("config", "", "YAML config file")
 	asJSON := flags.Bool("json", false, "print findings as JSON on standard error")
+	outputPath := flags.String("o", "", "write the result to a file")
 
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: llm-redact check [-config file] [-json] [file|-]")
+		_, _ = fmt.Fprintln(stderr, "Usage: llm-redact check [-config file] [-json] [-o out] [file|-]")
 
 		flags.PrintDefaults()
 	}
@@ -80,6 +82,62 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	session := policy.Session()
 
+	code := 0
+
+	if _, isOffice := office.Detect(data); isOffice {
+		code = checkOffice(session, data, *outputPath, stderr)
+	} else {
+		code = checkText(session, data, *outputPath, stdout, stderr)
+	}
+
+	if code != 0 {
+		return code
+	}
+
+	findings := session.Findings()
+	writeSummary(findings, *asJSON, stderr)
+
+	if slices.ContainsFunc(findings, func(finding redact.Finding) bool {
+		return finding.Action == redact.Mask
+	}) {
+		return 1
+	}
+
+	return 0
+}
+
+// checkOffice redacts an Office document into the output file.
+func checkOffice(session *redact.Session, data []byte, outputPath string, stderr io.Writer) int {
+	if outputPath == "" {
+		_, _ = fmt.Fprintln(stderr, "llm-redact check: an Office document needs an output path, use -o")
+
+		return 2
+	}
+
+	if outputPath == "-" {
+		_, _ = fmt.Fprintln(stderr, "llm-redact check: write an Office document to a file, not standard output")
+
+		return 2
+	}
+
+	redacted, err := office.Redact(session, data)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	if err := writeOutput(outputPath, redacted); err != nil {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+		return 2
+	}
+
+	return 0
+}
+
+// checkText redacts a text file into the output file or standard output.
+func checkText(session *redact.Session, data []byte, outputPath string, stdout, stderr io.Writer) int {
 	redacted, err := session.Text(string(data))
 
 	var blocked *redact.BlockedError
@@ -95,22 +153,28 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if outputPath != "" && outputPath != "-" {
+		if err := writeOutput(outputPath, []byte(redacted)); err != nil {
+			_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
+
+			return 2
+		}
+
+		return 0
+	}
+
 	if _, err := io.WriteString(stdout, redacted); err != nil {
 		_, _ = fmt.Fprintf(stderr, "llm-redact check: %v\n", err)
 
 		return 1
 	}
 
-	findings := session.Findings()
-	writeSummary(findings, *asJSON, stderr)
-
-	if slices.ContainsFunc(findings, func(finding redact.Finding) bool {
-		return finding.Action == redact.Mask
-	}) {
-		return 1
-	}
-
 	return 0
+}
+
+// writeOutput writes a result with restrictive permissions.
+func writeOutput(path string, data []byte) error {
+	return os.WriteFile(path, data, 0o600)
 }
 
 // readInput reads the named file, or standard input for "-".
