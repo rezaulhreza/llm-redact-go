@@ -121,7 +121,7 @@ Set the base URL to `http://127.0.0.1:8787/openai/v1`.
 curl http://127.0.0.1:8787/openai/v1/chat/completions \
   -H "Authorization: Bearer $OPENAI_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"gpt-6.1-sol","messages":[{"role":"user","content":"Email sam@example.com about the delivery."}]}'
+  -d '{"model":"your-model","messages":[{"role":"user","content":"Email sam@example.com about the delivery."}]}'
 ```
 
 ```python
@@ -130,7 +130,7 @@ from openai import OpenAI
 client = OpenAI(base_url="http://127.0.0.1:8787/openai/v1")
 
 reply = client.chat.completions.create(
-    model="gpt-6.1-sol",
+    model="your-model",
     messages=[{"role": "user", "content": "Email sam@example.com about the delivery."}],
 )
 
@@ -209,17 +209,21 @@ compliance guarantee.
 
 ## Speed
 
-Apple M2, one core per benchmark.
+Apple M2.
 
-| Work | Time |
+| Library | Time |
 | --- | --- |
-| Library, 1 MB of mixed prose and code | 21 ms |
-| Library, 1 MB with nothing to find | 5.6 ms |
-| Library, 1 MB dense with findings | 140 ms |
-| Proxy, 11 KB request body | 0.44 ms |
-| Same 11 KB request direct to the provider | 0.05 ms |
-| Proxy, 201 KB request body | 3.8 ms |
-| Same 201 KB request direct to the provider | 0.09 ms |
+| 1 MB of mixed prose and code | 21 ms |
+| 1 MB with nothing to find | 5.6 ms |
+| 1 MB dense with findings | 140 ms |
+
+| Proxy, request body | Through the proxy | Direct |
+| --- | --- | --- |
+| 11 KB | 0.44 ms | 0.05 ms |
+| 201 KB | 3.8 ms | 0.09 ms |
+
+Both proxy columns call the same local test server, so the difference is the
+cost of the proxy.
 
 Run `go test -bench . -benchmem ./...` to reproduce the numbers on your
 machine.
@@ -232,7 +236,8 @@ collector reuses that memory. Run the proxy on your own machine.
 
 ## Ports
 
-Ports in other languages share the corpus in `testdata/cases.json`.
+`testdata/cases.json` describes the expected behaviour without Go code, so a
+port to another language can run the same cases.
 
 ## Contributing
 
