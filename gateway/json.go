@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -13,6 +14,9 @@ import (
 
 // maxJSONDepth limits nesting, so a hostile body cannot exhaust the stack.
 const maxJSONDepth = 1000
+
+// labelPattern matches every label this package can write.
+var labelPattern = regexp.MustCompile(redact.LabelPattern())
 
 // errNotJSON reports a body that this package cannot walk. The caller then
 // passes the body through unchanged.
@@ -207,9 +211,16 @@ func appendBool(dst []byte, value bool) []byte {
 // model saw. This escapes only what JSON requires, so a rewritten body stays
 // close to the source.
 func appendJSONString(dst []byte, text string) []byte {
+	dst = append(dst, '"')
+	dst = appendJSONEscaped(dst, text)
+
+	return append(dst, '"')
+}
+
+// appendJSONEscaped appends the body of a JSON string, without the quotes.
+func appendJSONEscaped(dst []byte, text string) []byte {
 	const hex = "0123456789abcdef"
 
-	dst = append(dst, '"')
 	start := 0
 
 	for index := 0; index < len(text); {
@@ -262,9 +273,7 @@ func appendJSONString(dst []byte, text string) []byte {
 		index += size
 	}
 
-	dst = append(dst, text[start:]...)
-
-	return append(dst, '"')
+	return append(dst, text[start:]...)
 }
 
 // skipKey reports whether values under a key must stay exactly as they
@@ -289,13 +298,13 @@ func skipKey(key, value string) bool {
 	return false
 }
 
-// walk calls visit for every string value in document order. Values under a
-// skipped key are left alone.
-func walk(node *jsonNode, key string, visit func(node *jsonNode)) {
+// walk calls visit for every string value in document order, with the key it
+// sits under. Values under a skipped key are left alone.
+func walk(node *jsonNode, key string, visit func(node *jsonNode, key string)) {
 	switch node.kind {
 	case jsonString:
 		if !skipKey(key, node.text) {
-			visit(node)
+			visit(node, key)
 		}
 	case jsonNull, jsonBool, jsonNumber:
 	case jsonArray:
@@ -309,6 +318,30 @@ func walk(node *jsonNode, key string, visit func(node *jsonNode)) {
 	}
 }
 
+// isInnerJSONKey reports whether a value holds a JSON document of its own,
+// such as the arguments of a tool call. A value restored there needs escaping
+// for the inner document, not only for the outer one.
+func isInnerJSONKey(key string) bool {
+	return key == "arguments" || key == "partial_json"
+}
+
+// restoreInnerJSON replaces whole labels with their value, escaped for a JSON
+// string body.
+func restoreInnerJSON(session *redact.Session, text string) string {
+	if !strings.Contains(text, "[") {
+		return text
+	}
+
+	return labelPattern.ReplaceAllStringFunc(text, func(label string) string {
+		original := session.Restore(label)
+		if original == label {
+			return label
+		}
+
+		return escapeJSONString(original)
+	})
+}
+
 // redactJSON rewrites every string value of a JSON body with one Turns call,
 // so a value that one part of the body asks for is removed from every part.
 func redactJSON(body []byte, session *redact.Session) ([]byte, error) {
@@ -320,7 +353,7 @@ func redactJSON(body []byte, session *redact.Session) ([]byte, error) {
 	nodes := make([]*jsonNode, 0, 16)
 	values := make([]string, 0, 16)
 
-	walk(root, "", func(node *jsonNode) {
+	walk(root, "", func(node *jsonNode, _ string) {
 		nodes = append(nodes, node)
 		values = append(values, node.text)
 	})
@@ -351,7 +384,13 @@ func restoreJSON(body []byte, session *redact.Session) []byte {
 		return body
 	}
 
-	walk(root, "", func(node *jsonNode) {
+	walk(root, "", func(node *jsonNode, key string) {
+		if isInnerJSONKey(key) {
+			node.text = restoreInnerJSON(session, node.text)
+
+			return
+		}
+
 		node.text = session.Restore(node.text)
 	})
 

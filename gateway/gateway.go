@@ -325,7 +325,7 @@ func (gateway *Gateway) modifyResponse(response *http.Response) error {
 
 	switch {
 	case media == "text/event-stream":
-		gateway.streamResponse(response)
+		gateway.streamResponse(response, state.session)
 	case isJSONMedia(media):
 		gateway.restoreResponse(response, state.session)
 	}
@@ -348,8 +348,18 @@ func (gateway *Gateway) restoreResponse(response *http.Response, session *redact
 }
 
 // streamResponse replaces a streamed reply with a reader that restores each
-// event. The stream implementation arrives in a later change.
-func (gateway *Gateway) streamResponse(_ *http.Response) {}
+// event. The length is dropped, because the restored stream has a different
+// size and must go out as it arrives.
+func (gateway *Gateway) streamResponse(response *http.Response, session *redact.Session) {
+	state, _ := response.Request.Context().Value(stateKey{}).(*requestState)
+	if state == nil {
+		return
+	}
+
+	response.Body = newStreamReader(response.Body, session, state.format)
+	response.Header.Del("Content-Length")
+	response.ContentLength = -1
+}
 
 // handleUpstreamError answers a failed upstream call without leaking the
 // error text, which can hold an address.
