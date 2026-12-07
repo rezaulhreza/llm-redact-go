@@ -155,6 +155,7 @@ upstreams:
   vllm: http://127.0.0.1:8000
 
 uninspectable: block
+attachments: block
 
 policy:
   default: mask
@@ -172,6 +173,11 @@ A body that the proxy cannot read is refused by default. That covers a
 compressed body it cannot decode and a body that is not text, JSON or a form.
 The client gets a 415, and the body does not reach the provider. Set
 `uninspectable: allow` to forward such a body instead.
+
+A base64 image, document or data URL attachment is refused by default,
+because the proxy cannot read its contents. Set `attachments: allow` to send
+such attachments unread. An attachment whose media type is text, JSON or HTML
+is decoded and redacted instead, so its values are still checked.
 
 ## Check a file
 

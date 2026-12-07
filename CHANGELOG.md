@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Security
+
+- Refuse base64 and data URL attachments in a request by default, because the
+  proxy cannot read them. `attachments: allow` forwards them unread. A
+  text-based attachment is decoded and redacted instead.
+
 ## [0.1.1] - 2026-12-07
 
 ### Fixed

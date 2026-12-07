@@ -7,6 +7,9 @@
 // upstream. The proxy rewrites JSON request bodies and both buffered and
 // streamed replies. Header values and bodies never reach the log.
 //
+// A URL or file id that points at an attachment is left alone, because the
+// data is already on the provider side or at a public address.
+//
 // A Gateway is safe for concurrent use. The policy is copied for each
 // request, so one conversation cannot see another conversation's labels.
 package gateway
