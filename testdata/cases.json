@@ -833,6 +833,96 @@
     "blocked": false
   },
   {
+    "name": "us social security number answered in the next turn",
+    "input": [
+      "What is your SSN?",
+      "123456789"
+    ],
+    "output": [
+      "What is your SSN?",
+      "[US_SSN_1]"
+    ],
+    "findings": [
+      {
+        "kind": "us_ssn",
+        "label": "[US_SSN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "german tax id answered in the next turn",
+    "input": [
+      "What is your Steuer-ID?",
+      "65929970489"
+    ],
+    "output": [
+      "What is your Steuer-ID?",
+      "[DE_TAX_ID_1]"
+    ],
+    "findings": [
+      {
+        "kind": "de_tax_id",
+        "label": "[DE_TAX_ID_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "australian tfn answered in the next turn",
+    "input": [
+      "What is your tax file number?",
+      "123 456 782"
+    ],
+    "output": [
+      "What is your tax file number?",
+      "[AU_TFN_1]"
+    ],
+    "findings": [
+      {
+        "kind": "au_tfn",
+        "label": "[AU_TFN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "indian aadhaar answered in the next turn",
+    "input": [
+      "What is your Aadhaar number?",
+      "2345 6789 0124"
+    ],
+    "output": [
+      "What is your Aadhaar number?",
+      "[IN_AADHAAR_1]"
+    ],
+    "findings": [
+      {
+        "kind": "in_aadhaar",
+        "label": "[IN_AADHAAR_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "passport number answered in the next turn",
+    "input": [
+      "What is your passport number?",
+      "AB1234567"
+    ],
+    "output": [
+      "What is your passport number?",
+      "[PASSPORT_1]"
+    ],
+    "findings": [
+      {
+        "kind": "passport",
+        "label": "[PASSPORT_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "indian pan",
     "input": "PAN ABCDE1234F",
     "output": "PAN [IN_PAN_1]",

@@ -104,6 +104,25 @@ var requests = []request{
 			runOf(4, 8),
 		},
 	},
+	// The national identifiers that need a context word, and a passport
+	// number. A question names the kind, and the reply in the next turn is
+	// the value. Each finder applies the country's check, so a number that
+	// fails its check is not taken for an identifier.
+	{kind: USSocialSecurity, question: usSocialSecurityContext, finders: []finder{checkedRunOf(9, 9, usSocialSecurityValid)}},
+	{kind: USITIN, question: usITINContext, finders: []finder{checkedRunOf(9, 9, usITINValid)}},
+	{kind: USEmployerID, question: usEmployerIDContext, finders: []finder{checkedRunOf(9, 9, usEmployerIDValid)}},
+	{kind: CanadaSIN, question: canadaSINContext, finders: []finder{checkedRunOf(9, 9, canadaSINValid)}},
+	{kind: GermanyTaxID, question: germanyTaxIDContext, finders: []finder{checkedRunOf(11, 11, germanyTaxIDValid)}},
+	{kind: FranceSocialSecurity, question: franceNIRContext, finders: []finder{checkedRunOf(15, 15, franceNIRValid)}},
+	{kind: NetherlandsBSN, question: netherlandsBSNContext, finders: []finder{checkedRunOf(9, 9, netherlandsBSNValid)}},
+	{kind: PolandPESEL, question: polandPESELContext, finders: []finder{checkedRunOf(11, 11, polandPESELValid)}},
+	{kind: SwedenPersonalNumber, question: swedenPersonalNumberContext, finders: []finder{checkedRunOf(10, 12, swedenPersonalNumberValid)}},
+	{kind: BelgiumNationalNumber, question: belgiumNationalNumberContext, finders: []finder{checkedRunOf(11, 11, belgiumNationalNumberValid)}},
+	{kind: AustraliaTFN, question: australiaTFNContext, finders: []finder{checkedRunOf(8, 9, australiaTFNValid)}},
+	{kind: AustraliaMedicare, question: australiaMedicareContext, finders: []finder{checkedRunOf(10, 11, australiaMedicareValid)}},
+	{kind: IndiaAadhaar, question: indiaAadhaarContext, finders: []finder{checkedRunOf(12, 12, indiaAadhaarValid)}},
+	{kind: BrazilCPF, question: brazilCPFContext, finders: []finder{checkedRunOf(11, 11, brazilCPFValid)}},
+	{kind: Passport, question: passportContext, finders: []finder{passportFinder}},
 }
 
 // runOf finds the first run with between minimum and maximum digits.
@@ -118,6 +137,35 @@ func runOf(minimum, maximum int) finder {
 
 		return answer{}, false
 	}
+}
+
+// checkedRunOf finds the first run of digits with the length range whose
+// value passes valid.
+func checkedRunOf(minimum, maximum int, valid func(string) bool) finder {
+	return func(text string) (answer, bool) {
+		for _, each := range runsIn(text) {
+			digits := digitsOf(each)
+			if len(digits) >= minimum && len(digits) <= maximum && valid(digits) {
+				return answer{each.start, each.end, digits}, true
+			}
+		}
+
+		return answer{}, false
+	}
+}
+
+// passportFinder finds the first word that has the shape of a passport
+// number. A word without a digit is skipped, because the question itself is
+// a word.
+func passportFinder(text string) (answer, bool) {
+	for _, match := range passportRule.pattern.FindAllStringIndex(text, -1) {
+		value := compactID(text[match[0]:match[1]])
+		if passportNumberValid(value) {
+			return answer{match[0], match[1], value}, true
+		}
+	}
+
+	return answer{}, false
 }
 
 // year says whether a match takes the short run right after it, as in
