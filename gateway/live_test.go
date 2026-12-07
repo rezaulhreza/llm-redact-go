@@ -195,10 +195,17 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 	recording := httptest.NewServer(recorder)
 	t.Cleanup(recording.Close)
 
+	// OpenCode serves each format under its own prefix, and OpenRouter serves
+	// all of them under one, so the prefixes and models can be overridden.
+	anthropicPrefix := liveSetting("LLM_REDACT_LIVE_ANTHROPIC_PREFIX", "/anthropic")
+	openAIPrefix := liveSetting("LLM_REDACT_LIVE_OPENAI_PREFIX", "/openai")
+	anthropicModel := liveSetting("LLM_REDACT_LIVE_ANTHROPIC_MODEL", "claude-haiku-5-5")
+	openAIModel := liveSetting("LLM_REDACT_LIVE_OPENAI_MODEL", "deepseek-v4.1-flash")
+
 	proxy, err := New(Config{
 		Upstreams: map[string]string{
-			"anthropic": recording.URL + "/anthropic",
-			"openai":    recording.URL + "/openai",
+			"anthropic": recording.URL + anthropicPrefix,
+			"openai":    recording.URL + openAIPrefix,
 		},
 		Policy: redact.NewPolicy(),
 	})
@@ -220,8 +227,8 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			name: "anthropic buffered",
 			path: "/anthropic/v1/messages",
 			body: map[string]any{
-				"model":       "claude-haiku-5-5",
-				"max_tokens":  64,
+				"model":       anthropicModel,
+				"max_tokens":  1024,
 				"temperature": 0,
 				"messages":    []any{map[string]any{"role": "user", "content": livePrompt}},
 			},
@@ -230,8 +237,8 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			name: "anthropic stream",
 			path: "/anthropic/v1/messages",
 			body: map[string]any{
-				"model":       "claude-haiku-5-5",
-				"max_tokens":  64,
+				"model":       anthropicModel,
+				"max_tokens":  1024,
 				"temperature": 0,
 				"stream":      true,
 				"messages":    []any{map[string]any{"role": "user", "content": livePrompt}},
@@ -241,7 +248,7 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			name: "chat buffered",
 			path: "/openai/v1/chat/completions",
 			body: map[string]any{
-				"model":       "deepseek-v4.1-flash",
+				"model":       openAIModel,
 				"max_tokens":  64,
 				"temperature": 0,
 				"messages":    []any{map[string]any{"role": "user", "content": livePrompt}},
@@ -251,7 +258,7 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			name: "chat stream",
 			path: "/openai/v1/chat/completions",
 			body: map[string]any{
-				"model":       "deepseek-v4.1-flash",
+				"model":       openAIModel,
 				"max_tokens":  64,
 				"temperature": 0,
 				"stream":      true,
@@ -262,7 +269,7 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			name: "responses buffered",
 			path: "/openai/v1/responses",
 			body: map[string]any{
-				"model":             "deepseek-v4.1-flash",
+				"model":             openAIModel,
 				"max_output_tokens": 64,
 				"temperature":       0,
 				"input":             livePrompt,
@@ -272,7 +279,7 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			name: "responses stream",
 			path: "/openai/v1/responses",
 			body: map[string]any{
-				"model":             "deepseek-v4.1-flash",
+				"model":             openAIModel,
 				"max_output_tokens": 64,
 				"temperature":       0,
 				"stream":            true,
@@ -292,4 +299,13 @@ func TestLiveGateway(t *testing.T) { //nolint:paralleltest // one recorder serve
 			checkLiveBodies(t, recorder, reply)
 		})
 	}
+}
+
+// liveSetting reads an environment variable and falls back to a default.
+// A variable set to an empty value is kept, so a prefix can be removed.
+func liveSetting(name, fallback string) string {
+	if value, ok := os.LookupEnv(name); ok {
+		return value
+	}
+	return fallback
 }
