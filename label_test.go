@@ -1,0 +1,74 @@
+package redact
+
+import (
+	"regexp"
+	"testing"
+)
+
+// TestLabelPatternMatchesEveryCorpusLabel checks that the pattern matches
+// every label the corpus expects, and only the label itself.
+func TestLabelPatternMatchesEveryCorpusLabel(t *testing.T) {
+	t.Parallel()
+
+	pattern := regexp.MustCompile(LabelPattern())
+	checked := 0
+
+	for _, test := range loadCorpus(t) {
+		for _, finding := range test.Findings {
+			if finding.Label == "" {
+				continue
+			}
+
+			checked++
+
+			match := pattern.FindString(finding.Label)
+			if match != finding.Label {
+				t.Errorf("case %q has the label %q, and the pattern matched %q", test.Name, finding.Label, match)
+			}
+		}
+	}
+
+	if checked < 10 {
+		t.Fatalf("checked only %d labels", checked)
+	}
+}
+
+// TestLabelPatternRejectsOtherBrackets checks that the pattern does not match
+// text that only looks like a label.
+func TestLabelPatternRejectsOtherBrackets(t *testing.T) {
+	t.Parallel()
+
+	pattern := regexp.MustCompile(LabelPattern())
+	for _, input := range []string{
+		"[]",
+		"[123]",
+		"[FOO_1]",
+		"[EMAIL_1",
+		"EMAIL_1]",
+		"[EMAIL_]",
+		"[EMAIL_ONE]",
+		"[EMAIL_1x]",
+		"[email_1]",
+		"array[0]",
+		"Use arr[0] and [NOT_A_LABEL].",
+	} {
+		if match := pattern.FindString(input); match != "" {
+			t.Errorf("the pattern matched %q in %q", match, input)
+		}
+	}
+}
+
+// TestLabelPatternCoversEveryKind checks that a label of every kind matches,
+// including the last one in the list.
+func TestLabelPatternCoversEveryKind(t *testing.T) {
+	t.Parallel()
+
+	pattern := regexp.MustCompile(LabelPattern())
+
+	for _, kind := range Kinds() {
+		label := kind.label(7)
+		if match := pattern.FindString(label); match != label {
+			t.Errorf("the pattern did not match %q", label)
+		}
+	}
+}
