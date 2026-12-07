@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
+### Fixed
+
+- `llm-redact version` prints the module version when the binary was built with `go install`.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
@@ -22,5 +28,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The `llm-redact` command, with `serve`, `check` and `version`.
 - A shared test corpus in `testdata/cases.json` for ports to other languages.
 
-[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rezaulhreza/llm-redact-go/releases/tag/v0.1.0
