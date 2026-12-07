@@ -210,16 +210,6 @@ func matchOf(pattern string, rule year) finder {
 	}
 }
 
-// digitsOf joins the digits of a run.
-func digitsOf(each run) string {
-	var builder strings.Builder
-	for _, number := range each.tokens {
-		builder.WriteString(number.digits)
-	}
-
-	return builder.String()
-}
-
 // askedFor removes values that are personal data only because of what was
 // asked for, such as a three-digit security code. The value can follow the
 // question in the same turn, or be the whole reply in the next turn.

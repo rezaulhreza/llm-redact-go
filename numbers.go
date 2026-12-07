@@ -216,9 +216,18 @@ func digitsIn(text string) string {
 	var builder strings.Builder
 
 	for _, each := range runsIn(text) {
-		for _, number := range each.tokens {
-			builder.WriteString(number.digits)
-		}
+		builder.WriteString(digitsOf(each))
+	}
+
+	return builder.String()
+}
+
+// digitsOf joins the digits of one run.
+func digitsOf(each run) string {
+	var builder strings.Builder
+
+	for _, number := range each.tokens {
+		builder.WriteString(number.digits)
 	}
 
 	return builder.String()
