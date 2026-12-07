@@ -8,6 +8,16 @@ func (stream *streamReader) anthropicEvent(root *jsonNode, result *eventResult) 
 
 	switch eventType {
 	case "content_block_delta":
+		// A signature covers the thinking text. Complete that text before the
+		// signature, so a held fragment cannot arrive after it.
+		deltaType, _ := nodeString(memberOf(root, fieldDelta), fieldType)
+		if deltaType == "signature_delta" {
+			index, _ := nodeInt(root, fieldIndex)
+			stream.flushKey(anthropicKey(index), result, root)
+
+			return
+		}
+
 		stream.anthropicDelta(root, result)
 	case "content_block_stop":
 		index, _ := nodeInt(root, fieldIndex)

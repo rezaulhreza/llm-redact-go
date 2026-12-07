@@ -627,3 +627,52 @@ func TestAnthropicStopAppendsToLastDelta(t *testing.T) {
 		t.Errorf("text = %q, want the held fragment", got)
 	}
 }
+
+func TestAnthropicSignatureFlushesThinking(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "thinking_delta", "thinking": "hello [EM"},
+		})
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "signature_delta", "signature": "sig"},
+		})
+		writeSSE(w, "content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	events := postStream(t, gateway.Client(), gateway.URL, "/anthropic/v1/messages", `["unused"]`)
+
+	signature := -1
+	thinking := -1
+
+	for index, event := range events {
+		delta, _ := event.data[fieldDelta].(map[string]any)
+
+		switch delta["type"] {
+		case "signature_delta":
+			signature = index
+		case "thinking_delta":
+			thinking = index
+
+			if delta["thinking"] != "hello [EM" {
+				t.Errorf("thinking = %v, want the held text appended", delta["thinking"])
+			}
+		}
+	}
+
+	if thinking < 0 || signature < 0 {
+		t.Fatalf("thinking = %d, signature = %d, want both", thinking, signature)
+	}
+
+	if thinking > signature {
+		t.Errorf("thinking at %d, signature at %d, want the thinking first", thinking, signature)
+	}
+}
