@@ -321,6 +321,11 @@ func TestRedactJSONRequestSkipRules(t *testing.T) {
 			want: `{"type":"redacted_thinking","data":"sam@example.com"}`,
 		},
 		{
+			name: "cache control values",
+			body: `{"cache_control":{"type":"ephemeral","data":"sam@example.com"}}`,
+			want: `{"cache_control":{"type":"ephemeral","data":"sam@example.com"}}`,
+		},
+		{
 			name: "data url",
 			body: `{"url":"data:text/plain,sam@example.com"}`,
 			want: `{"url":"data:text/plain,sam@example.com"}`,
