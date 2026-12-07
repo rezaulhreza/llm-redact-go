@@ -127,9 +127,9 @@ func Contains(text string, kinds ...Kind) bool {
 // Secrets go first, because a token can hold digits that look like a phone
 // number. Email addresses and IBANs go before the number detectors, because
 // they hold digits that a later step could take for something else. Card
-// numbers go before the asked-for values, so a card number in a reply is not
-// taken for a security code. Phone numbers and postcodes go last, because
-// their formats are the loosest.
+// numbers and the national identifiers go before the asked-for values, so a
+// card number in a reply is not taken for a security code. Phone numbers and
+// postcodes go last, because their formats are the loosest.
 func (st *scan) run() {
 	st.secrets()
 	st.emails()
@@ -137,7 +137,6 @@ func (st *scan) run() {
 	st.cardNumbers()
 	st.nationalIDs()
 	st.askedFor()
-	st.nationalInsurance()
 	st.phones()
 	st.postcodes()
 }

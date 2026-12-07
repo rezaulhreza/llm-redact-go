@@ -18,7 +18,7 @@ func TestTextMasksPersonalData(t *testing.T) {
 		"sam.taylor@example.co.uk":                             "[EMAIL_1]",
 		"Call me on 07700 900123.":                             "Call me on [PHONE_1].",
 		"Deliver to SW1A 1AA.":                                 "Deliver to [POSTCODE_1].",
-		"NI number AB 12 34 56 C":                              "NI number [NI_NUMBER_1]",
+		"NI number AB 12 34 56 C":                              "NI number [UK_NI_NUMBER_1]",
 		"IBAN GB29 NWBK 6016 1331 9268 19 please":              "IBAN [IBAN_1] please",
 		"Order 1234 5678 9012 3456 has shipped.":               "Order 1234 5678 9012 3456 has shipped.",
 		"Tracking 1Z999AA10123456784 is on its way.":           "Tracking 1Z999AA10123456784 is on its way.",

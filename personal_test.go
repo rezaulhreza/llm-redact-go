@@ -72,24 +72,6 @@ func TestPostcodesAreRemoved(t *testing.T) {
 	}
 }
 
-// TestNationalInsuranceNumbersAreRemoved checks the allowed prefixes, and
-// that the prefixes HMRC never issues are left alone.
-func TestNationalInsuranceNumbersAreRemoved(t *testing.T) {
-	t.Parallel()
-
-	cases := map[string]string{
-		"NI number AB 12 34 56 C":                       "NI number [NI_NUMBER_1]",
-		"NI number BG 12 34 56 C is never issued":       "NI number BG 12 34 56 C is never issued",
-		"NI number QQ 12 34 56 C is not a valid prefix": "NI number QQ 12 34 56 C is not a valid prefix",
-		"NI number ab123456c in lower case":             "NI number [NI_NUMBER_1] in lower case",
-	}
-	for input, want := range cases {
-		if got := mustText(t, input); got != want {
-			t.Errorf("Text(%q) = %q, want %q", input, got, want)
-		}
-	}
-}
-
 // TestBankContactAndIdentityDetailsAreRemoved checks every kind that needs no
 // question before it.
 func TestBankContactAndIdentityDetailsAreRemoved(t *testing.T) {

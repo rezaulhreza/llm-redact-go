@@ -2,7 +2,6 @@ package redact
 
 import (
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -129,27 +128,6 @@ func (st *scan) postcodes() {
 		text := st.masked(turn)
 		for _, match := range ukPostcode.FindAllStringIndex(text, -1) {
 			st.claim(turn, match[0], match[1], Postcode, compactUpper(text[match[0]:match[1]]))
-		}
-	}
-}
-
-var (
-	nationalInsuranceNumber = regexp.MustCompile(`(?i)\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[A-D]\b`)
-	unusedNIPrefixes        = []string{"BG", "GB", "NK", "KN", "TN", "NT", "ZZ"}
-)
-
-// nationalInsurance removes UK National Insurance numbers, skipping the
-// prefixes HMRC never issues.
-func (st *scan) nationalInsurance() {
-	for turn := range st.turns {
-		text := st.masked(turn)
-		for _, match := range nationalInsuranceNumber.FindAllStringIndex(text, -1) {
-			value := text[match[0]:match[1]]
-			if slices.Contains(unusedNIPrefixes, strings.ToUpper(value[:2])) {
-				continue
-			}
-
-			st.claim(turn, match[0], match[1], NationalInsurance, compactUpper(value))
 		}
 	}
 }

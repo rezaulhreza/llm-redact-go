@@ -43,19 +43,37 @@ const (
 // value is only redacted when it passes the country's check digit, or when a
 // context word names it.
 const (
-	USSocialSecurity Kind = "us_ssn"
-	USITIN           Kind = "us_itin"
-	USEmployerID     Kind = "us_ein"
-	CanadaSIN        Kind = "ca_sin"
+	UKNationalInsurance   Kind = "uk_ni_number"
+	USSocialSecurity      Kind = "us_ssn"
+	USITIN                Kind = "us_itin"
+	USEmployerID          Kind = "us_ein"
+	CanadaSIN             Kind = "ca_sin"
+	GermanyTaxID          Kind = "de_tax_id"
+	FranceSocialSecurity  Kind = "fr_nir"
+	SpainDNI              Kind = "es_dni"
+	ItalyFiscalCode       Kind = "it_fiscal_code"
+	NetherlandsBSN        Kind = "nl_bsn"
+	PolandPESEL           Kind = "pl_pesel"
+	SwedenPersonalNumber  Kind = "se_personnummer"
+	BelgiumNationalNumber Kind = "be_national_number"
 )
 
 // NationalIDs lists every national identifier that this package finds. Do
 // not modify the slice.
 var NationalIDs = []Kind{
+	UKNationalInsurance,
 	USSocialSecurity,
 	USITIN,
 	USEmployerID,
 	CanadaSIN,
+	GermanyTaxID,
+	FranceSocialSecurity,
+	SpainDNI,
+	ItalyFiscalCode,
+	NetherlandsBSN,
+	PolandPESEL,
+	SwedenPersonalNumber,
+	BelgiumNationalNumber,
 }
 
 // personalKinds lists the personal data that is not tied to one country.
@@ -66,7 +84,6 @@ var personalKinds = []Kind{
 	IBAN,
 	SortCode,
 	AccountNumber,
-	NationalInsurance,
 	DateOfBirth,
 	Email,
 	Phone,

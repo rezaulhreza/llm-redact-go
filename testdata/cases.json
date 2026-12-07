@@ -380,11 +380,11 @@
   {
     "name": "national insurance number",
     "input": "NI number AB 12 34 56 C",
-    "output": "NI number [NI_NUMBER_1]",
+    "output": "NI number [UK_NI_NUMBER_1]",
     "findings": [
       {
-        "kind": "ni_number",
-        "label": "[NI_NUMBER_1]"
+        "kind": "uk_ni_number",
+        "label": "[UK_NI_NUMBER_1]"
       }
     ],
     "blocked": false
@@ -514,6 +514,198 @@
     "name": "canada sin without a context word",
     "input": "Reference 046454286 was paid.",
     "output": "Reference 046454286 was paid.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "german tax id with a context word",
+    "input": "Steuer-ID 65929970489",
+    "output": "Steuer-ID [DE_TAX_ID_1]",
+    "findings": [
+      {
+        "kind": "de_tax_id",
+        "label": "[DE_TAX_ID_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "german tax id with a broken check digit",
+    "input": "Steuer-ID 65929970488",
+    "output": "Steuer-ID 65929970488",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "german tax id without a context word",
+    "input": "Reference 65929970489",
+    "output": "Reference 65929970489",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "french social security number with spaces",
+    "input": "NIR 1 85 12 75 123 456 88",
+    "output": "NIR [FR_NIR_1]",
+    "findings": [
+      {
+        "kind": "fr_nir",
+        "label": "[FR_NIR_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "french social security number with a broken key",
+    "input": "NIR 1 85 12 75 123 456 89",
+    "output": "NIR 1 85 12 75 123 456 89",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "french social security number without a context word",
+    "input": "Reference 185127512345688",
+    "output": "Reference 185127512345688",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "spanish dni",
+    "input": "DNI 12345678Z",
+    "output": "DNI [ES_DNI_1]",
+    "findings": [
+      {
+        "kind": "es_dni",
+        "label": "[ES_DNI_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "spanish dni with a broken letter",
+    "input": "DNI 12345678A",
+    "output": "DNI 12345678A",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "spanish nie",
+    "input": "NIE X1234567L",
+    "output": "NIE [ES_DNI_1]",
+    "findings": [
+      {
+        "kind": "es_dni",
+        "label": "[ES_DNI_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "italian fiscal code",
+    "input": "Codice fiscale RSSMRA85T10A562S",
+    "output": "Codice fiscale [IT_FISCAL_CODE_1]",
+    "findings": [
+      {
+        "kind": "it_fiscal_code",
+        "label": "[IT_FISCAL_CODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "italian fiscal code with a broken check letter",
+    "input": "Codice fiscale RSSMRA85T10A562A",
+    "output": "Codice fiscale RSSMRA85T10A562A",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "dutch bsn with a context word",
+    "input": "BSN 111222333",
+    "output": "BSN [NL_BSN_1]",
+    "findings": [
+      {
+        "kind": "nl_bsn",
+        "label": "[NL_BSN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "dutch bsn with a broken eleven test",
+    "input": "BSN 111222334",
+    "output": "BSN 111222334",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "dutch bsn without a context word",
+    "input": "Reference 111222333",
+    "output": "Reference 111222333",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "polish pesel with a context word",
+    "input": "PESEL 44051401359",
+    "output": "PESEL [PL_PESEL_1]",
+    "findings": [
+      {
+        "kind": "pl_pesel",
+        "label": "[PL_PESEL_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "polish pesel with a broken check digit",
+    "input": "PESEL 44051401358",
+    "output": "PESEL 44051401358",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "polish pesel without a context word",
+    "input": "Reference 44051401359",
+    "output": "Reference 44051401359",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "swedish personal number",
+    "input": "Personnummer 811228-9874",
+    "output": "Personnummer [SE_PERSONNUMMER_1]",
+    "findings": [
+      {
+        "kind": "se_personnummer",
+        "label": "[SE_PERSONNUMMER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "swedish personal number with a broken luhn check",
+    "input": "Personnummer 811228-9875",
+    "output": "Personnummer 811228-9875",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "belgian national number",
+    "input": "Rijksregisternummer 85.07.30-033.69",
+    "output": "Rijksregisternummer [BE_NATIONAL_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "be_national_number",
+        "label": "[BE_NATIONAL_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "belgian national number with a broken check number",
+    "input": "Rijksregisternummer 85.07.30-033.28",
+    "output": "Rijksregisternummer 85.07.30-033.28",
     "findings": [],
     "blocked": false
   },
