@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- An `office` package that redacts Word, Excel and PowerPoint files without
+  changing their other parts.
+- Office attachments in the gateway are decoded and redacted.
+- `llm-redact check -o` writes a redacted Office document.
+
 ### Security
 
 - Refuse base64 and data URL attachments in a request by default, because the

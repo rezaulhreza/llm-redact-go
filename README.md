@@ -177,17 +177,21 @@ The client gets a 415, and the body does not reach the provider. Set
 A base64 image, document or data URL attachment is refused by default,
 because the proxy cannot read its contents. Set `attachments: allow` to send
 such attachments unread. An attachment whose media type is text, JSON or HTML
-is decoded and redacted instead, so its values are still checked.
+is decoded and redacted instead, and a Word, Excel or PowerPoint attachment is
+read part by part and redacted.
 
 ## Check a file
 
 ```bash
 llm-redact check file.txt
+llm-redact check -o redacted.docx report.docx
 ```
 
 The command writes the redacted text to standard output and one line per kind
 to standard error. It exits with 0 when nothing was masked, 1 when a value was
-masked, and 2 when the file is unreadable or the policy blocks a value.
+masked, and 2 when the file is unreadable or the policy blocks a value. A Word,
+Excel or PowerPoint file needs `-o`, and the redacted document is written to
+that path. Other files can also be written with `-o`.
 
 ## What it finds
 
@@ -229,6 +233,15 @@ such as `SSN` or `Steuer-ID`. A passport number needs a word such as
 
 Rules can miss data. This reduces what leaves your machine. It is not a
 compliance guarantee.
+
+## What it does not read
+
+- PDF files, because their text cannot be changed in place reliably.
+- Images and scans, because reading their text needs OCR.
+
+Word, Excel and PowerPoint files are read part by part. Paragraphs, shared and
+inline strings, numeric cells and document properties are redacted, and every
+other entry keeps its bytes.
 
 ## Speed
 
