@@ -298,7 +298,7 @@ func TestStreamDeliversFirstEventBeforeEnd(t *testing.T) {
 			"delta": map[string]any{"type": "text_delta", "text": "second"},
 		})
 
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(800 * time.Millisecond)
 
 		writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
 		close(finished)

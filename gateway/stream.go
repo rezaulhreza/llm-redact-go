@@ -141,48 +141,48 @@ func (stream *streamReader) Close() error {
 func (stream *streamReader) fill() {
 	line, err := stream.reader.ReadString('\n')
 	if len(line) > 0 {
-		stream.pending = append(stream.pending, stream.consume(line)...)
+		stream.consume(line)
 	}
 
 	if err == nil {
 		return
 	}
 
-	stream.pending = append(stream.pending, stream.flushBlock(nil)...)
-	stream.pending = append(stream.pending, stream.finish()...)
+	stream.flushBlock(nil)
+	stream.finish()
 	stream.err = err
 }
 
-// consume adds a line to the current event and returns output when the event
+// consume adds a line to the current event and writes output when the event
 // is complete. A blank line carries the separator, because a held event keeps
 // its separator until it is sent.
-func (stream *streamReader) consume(line string) []byte {
+func (stream *streamReader) consume(line string) {
 	trimmed := strings.TrimRight(line, "\r\n")
 
 	if trimmed == "" {
-		return stream.flushBlock([]byte(line))
+		stream.flushBlock([]byte(line))
+
+		return
 	}
 
 	// A new event name closes the previous event, for a server that omits the
 	// blank line between events.
 	if strings.HasPrefix(trimmed, "event:") && len(stream.block) > 0 {
-		output := stream.flushBlock(nil)
+		stream.flushBlock(nil)
 		stream.block = append(stream.block[:0], line)
 
-		return output
+		return
 	}
 
 	stream.block = append(stream.block, line)
-
-	return nil
 }
 
-// flushBlock transforms one event. One event carries one data line. When a
-// provider writes several, this joins them with a newline as the SSE spec
-// says, provided the join is small enough to parse.
-func (stream *streamReader) flushBlock(separator []byte) []byte {
+// flushBlock transforms one event and writes it to pending. One event carries
+// one data line. When a provider writes several, this joins them with a
+// newline as the SSE spec says, provided the join is small enough to parse.
+func (stream *streamReader) flushBlock(separator []byte) {
 	if len(stream.block) == 0 {
-		return nil
+		return
 	}
 
 	structural, payloads, ending := splitBlock(stream.block)
@@ -196,23 +196,29 @@ func (stream *streamReader) flushBlock(separator []byte) []byte {
 	}
 
 	if len(payloads) == 0 {
-		output := stream.emitHeld()
+		stream.emitHeld()
 
 		for _, line := range structural {
-			output = append(output, line...)
+			stream.pending = append(stream.pending, line...)
 		}
 
-		return append(output, separator...)
+		stream.pending = append(stream.pending, separator...)
+
+		return
 	}
 
 	joined := strings.Join(payloads, "\n")
 	if len(joined) > maxJoinedData {
-		return stream.passThrough(original, separator)
+		stream.passThrough(original, separator)
+
+		return
 	}
 
 	result := stream.transformEvent(joined)
 	if !result.ok {
-		return stream.passThrough(original, separator)
+		stream.passThrough(original, separator)
+
+		return
 	}
 
 	var synthetics []string
@@ -239,7 +245,7 @@ func (stream *streamReader) flushBlock(separator []byte) []byte {
 	}
 
 	if len(result.fields) > 0 && len(result.flushes) == 0 {
-		output := stream.emitHeld()
+		stream.emitHeld()
 		stream.held = &heldBlock{
 			root:       result.root,
 			fields:     result.fields,
@@ -248,29 +254,28 @@ func (stream *streamReader) flushBlock(separator []byte) []byte {
 			separator:  separator,
 		}
 
-		return output
+		return
 	}
 
-	output := stream.emitHeld()
+	stream.emitHeld()
 
 	for _, event := range synthetics {
-		output = append(output, event...)
+		stream.pending = append(stream.pending, event...)
 	}
 
-	output = append(output, renderEvent(result.root, structural, ending)...)
-
-	return append(output, separator...)
+	stream.pending = appendEvent(stream.pending, result.root, structural, ending)
+	stream.pending = append(stream.pending, separator...)
 }
 
-// passThrough sends the original lines when the event cannot be read.
-func (stream *streamReader) passThrough(lines []string, separator []byte) []byte {
-	output := stream.emitHeld()
+// passThrough writes the original lines when the event cannot be read.
+func (stream *streamReader) passThrough(lines []string, separator []byte) {
+	stream.emitHeld()
 
 	for _, line := range lines {
-		output = append(output, line...)
+		stream.pending = append(stream.pending, line...)
 	}
 
-	return append(output, separator...)
+	stream.pending = append(stream.pending, separator...)
 }
 
 // splitBlock separates a block into its structural lines, its data payloads
@@ -343,9 +348,9 @@ func (stream *streamReader) transformEvent(payload string) eventResult {
 	return result
 }
 
-// finish flushes every restorer at the end of a stream and sends what it
+// finish flushes every restorer at the end of a stream and writes what it
 // holds before the error reaches the client.
-func (stream *streamReader) finish() []byte {
+func (stream *streamReader) finish() {
 	var synthetics []string
 
 	for _, state := range stream.takeAll() {
@@ -363,44 +368,39 @@ func (stream *streamReader) finish() []byte {
 		synthetics = append(synthetics, stream.syntheticFor(state, text, nil)...)
 	}
 
-	output := stream.emitHeld()
+	stream.emitHeld()
 
 	for _, event := range synthetics {
-		output = append(output, event...)
+		stream.pending = append(stream.pending, event...)
 	}
-
-	return output
 }
 
-// emitHeld sends the event that was waiting for a label to finish.
-func (stream *streamReader) emitHeld() []byte {
+// emitHeld writes the event that was waiting for a label to finish.
+func (stream *streamReader) emitHeld() {
 	if stream.held == nil {
-		return nil
+		return
 	}
 
 	held := stream.held
 	stream.held = nil
 
-	output := renderEvent(held.root, held.structural, held.ending)
-
-	return append(output, held.separator...)
+	stream.pending = appendEvent(stream.pending, held.root, held.structural, held.ending)
+	stream.pending = append(stream.pending, held.separator...)
 }
 
-// renderEvent writes one event's structural lines and its data line.
-func renderEvent(root *jsonNode, structural []string, ending string) []byte {
-	var output []byte
-
+// appendEvent writes one event's structural lines and its data line.
+func appendEvent(dst []byte, root *jsonNode, structural []string, ending string) []byte {
 	for _, line := range structural {
-		output = append(output, line...)
+		dst = append(dst, line...)
 	}
 
 	if root != nil {
-		output = append(output, "data: "...)
-		output = append(output, root.appendTo(nil)...)
-		output = append(output, ending...)
+		dst = append(dst, "data: "...)
+		dst = append(dst, root.appendTo(nil)...)
+		dst = append(dst, ending...)
 	}
 
-	return output
+	return dst
 }
 
 // heldField returns the held node for one restorer key.
