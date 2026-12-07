@@ -895,6 +895,18 @@
     "blocked": false
   },
   {
+    "name": "passport machine-readable zone with crlf line endings",
+    "input": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\r\nL898902C36UTO7408122F1204159ZE184226B<<<<<10\r\n",
+    "output": "[PASSPORT_MRZ_1]\n",
+    "findings": [
+      {
+        "kind": "passport_mrz",
+        "label": "[PASSPORT_MRZ_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "passport machine-readable zone with a broken check digit",
     "input": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
     "output": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",

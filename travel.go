@@ -62,9 +62,10 @@ func passportNumberValid(value string) bool {
 // passportMRZPattern matches the two lines of a TD3 machine-readable zone, the
 // form that a passport book uses. Line 1 is the type, the issuing state and
 // the name. Line 2 is the document number, the nationality, the birth date,
-// the sex and the expiry date, each followed by a check digit. See ICAO 9303
-// part 4 for the layout.
-var passportMRZPattern = regexp.MustCompile(`(?m)^P[<A-Z][A-Z<]{3}[A-Z0-9<]{39}\r?\n[A-Z0-9<]{9}[0-9][A-Z<]{3}[0-9]{6}[0-9][MF<][0-9]{6}[0-9][A-Z0-9<]{14}[0-9][0-9]$`)
+// the sex and the expiry date, each followed by a check digit. A line copied
+// from a Windows document ends with a carriage return, so the pattern allows
+// one before the end of each line. See ICAO 9303 part 4 for the layout.
+var passportMRZPattern = regexp.MustCompile(`(?m)^P[<A-Z][A-Z<]{3}[A-Z0-9<]{39}\r?\n[A-Z0-9<]{9}[0-9][A-Z<]{3}[0-9]{6}[0-9][MF<][0-9]{6}[0-9][A-Z0-9<]{14}[0-9][0-9]\r?$`)
 
 // passportMRZ finds machine-readable zones that pass every check digit. A
 // zone with one broken digit is left alone, because a person who types a

@@ -111,3 +111,15 @@ func TestPassportMRZKeepsItsLabel(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// TestPassportMRZWithCRLF checks a zone copied from a Windows document, where
+// every line ends with a carriage return and a newline.
+func TestPassportMRZWithCRLF(t *testing.T) {
+	t.Parallel()
+
+	block := "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\r\n" +
+		"L898902C36UTO7408122F1204159ZE184226B<<<<<10\r\n"
+	if got, want := mustText(t, block), "[PASSPORT_MRZ_1]\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
