@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	redact "github.com/rezaulhreza/llm-redact-go"
 	"github.com/rezaulhreza/llm-redact-go/office"
@@ -86,6 +88,10 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	if _, isOffice := office.Detect(data); isOffice {
 		code = checkOffice(session, data, *outputPath, stderr)
+	} else if officeName(path) {
+		_, _ = fmt.Fprintf(stderr, "llm-redact check: %s is not a valid Office document\n", path)
+
+		return 2
 	} else {
 		code = checkText(session, data, *outputPath, stdout, stderr)
 	}
@@ -104,6 +110,16 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	return 0
+}
+
+// officeName reports a file name that claims an Office format by suffix.
+func officeName(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".docx", ".xlsx", ".pptx":
+		return true
+	}
+
+	return false
 }
 
 // checkOffice redacts an Office document into the output file.

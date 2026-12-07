@@ -280,7 +280,7 @@ func TestRedactExcel(t *testing.T) {
 		t.Errorf("numeric cell was not replaced: %s", sheet)
 	}
 
-	if !strings.Contains(sheet, "inline [EMAIL_1]") && !strings.Contains(sheet, "inline&#64;example.com") {
+	if !strings.Contains(sheet, "inline [EMAIL_1]") {
 		t.Errorf("inline string was not redacted: %s", sheet)
 	}
 

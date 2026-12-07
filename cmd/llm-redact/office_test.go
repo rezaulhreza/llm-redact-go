@@ -221,3 +221,21 @@ func TestCheckTextWritesOutput(t *testing.T) {
 		t.Errorf("output = %q, want the redacted text", written)
 	}
 }
+
+func TestCheckRejectsBrokenOfficeName(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "broken.docx")
+	if err := os.WriteFile(path, []byte("not a zip"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	code, _, stderr := runCLI(t, []string{"check", path}, "")
+	if code != 2 {
+		t.Errorf("exit = %d, want 2", code)
+	}
+
+	if !strings.Contains(stderr, "not a valid Office document") {
+		t.Errorf("stderr = %q, want the Office message", stderr)
+	}
+}
