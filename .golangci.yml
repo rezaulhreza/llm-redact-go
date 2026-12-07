@@ -1,0 +1,96 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+linters:
+  enable:
+    - govet
+    - staticcheck
+    - unused
+    - errcheck
+    - errorlint
+    - nilerr
+    - forcetypeassert
+    - copyloopvar
+    - durationcheck
+    - reassign
+    - gocritic
+    - revive
+    - wsl_v5
+    - whitespace
+    - godot
+    - misspell
+    - predeclared
+    - errname
+    - gocyclo
+    - nestif
+    - funlen
+    - dupl
+    - perfsprint
+    - unconvert
+    - ineffassign
+    - goconst
+    - gosec
+    - bidichk
+    - paralleltest
+    - thelper
+    - usetesting
+    - modernize
+    - intrange
+    - usestdlibvars
+    - exhaustive
+    - nolintlint
+
+  # Spoken numbers repeat words on purpose ("one one one one"), so the
+  # duplicate-word check does not apply to this package.
+  disable:
+    - lll
+    - prealloc
+    - wrapcheck
+    - err113
+    - mnd
+    - varnamelen
+    - exhaustruct
+    - gochecknoglobals
+    - gochecknoinits
+    - unparam
+    - testpackage
+    - recvcheck
+    - funcorder
+    - godoclint
+
+  settings:
+    dupl:
+      threshold: 200
+    funlen:
+      lines: 120
+      statements: 80
+    goconst:
+      min-len: 3
+      min-occurrences: 4
+    gocyclo:
+      min-complexity: 20
+    gosec:
+      excludes:
+        - G101 # this package looks for secrets; it does not hold any
+    nestif:
+      min-complexity: 6
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+  exclusions:
+    rules:
+      # Table tests repeat the same labels and inputs on purpose.
+      - path: _test\.go
+        linters:
+          - dupl
+          - funlen
+          - goconst
+          - gocyclo

@@ -1,0 +1,17 @@
+# Test binary and profile output.
+*.test
+*.out
+coverage.*
+
+# Go workspace files, for a checkout that is part of a larger workspace.
+go.work
+go.work.sum
+
+# Build output.
+/bin/
+/dist/
+
+# Editor and operating system files.
+.idea/
+.vscode/
+.DS_Store

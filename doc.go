@@ -1,0 +1,35 @@
+// Package redact removes personal data and credentials from text before it is
+// logged, stored, or sent to a language model.
+//
+// Each value is replaced with a numbered label, such as [EMAIL_1] or
+// [CARD_NUMBER_1]. Within one Session the same value always gets the same
+// label, so a reply can be checked for the value it refers to. Use one Session
+// per conversation. Session.Restore puts the original values back into a reply
+// for the labels that the session made.
+//
+// A Policy decides what happens to each kind. Mask replaces the value with a
+// label, Block rejects the call, Allow leaves the value alone, and Audit
+// reports the value without changing the text.
+//
+// Card numbers are found by fixed rules. The digits must pass the Luhn check
+// and start like a real card, so order numbers and tracking numbers are left
+// alone. Security codes, expiry dates, sort codes, account numbers and dates
+// of birth look like any other number, so they are removed only when the text
+// asks for them.
+//
+// The package finds card numbers, security codes, expiry dates, IBANs, sort
+// codes, account numbers, National Insurance numbers, dates of birth, email
+// addresses, phone numbers and UK postcodes. It does not find names, street
+// addresses, or US ZIP codes, which are too short and too common to recognise
+// without a language model.
+//
+// # Memory
+//
+// A Session keeps the original values in memory, because Restore needs them.
+// Nothing is written to disk, and no value appears in a Finding or in an
+// error. Discard the Session to discard the originals; a session used only
+// for masking does not need Restore.
+//
+// A Session is safe for concurrent use. A Policy is read-only once it has been
+// given to a Session.
+package redact

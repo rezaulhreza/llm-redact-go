@@ -1,0 +1,350 @@
+package redact
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+)
+
+// Session redacts one conversation and remembers the labels it writes.
+//
+// Use one Session per conversation. The same value always gets the same label
+// within a session, and two different values of one kind never share a label.
+// A Session is safe for concurrent use, so a gateway can redact and restore at
+// the same time.
+type Session struct {
+	mu        sync.Mutex
+	policy    *Policy
+	labels    map[Kind]map[string]int
+	originals map[string]string
+	findings  []Finding
+}
+
+// newSession returns a session that uses the policy given to it.
+func newSession(policy *Policy) *Session {
+	return &Session{
+		policy:    policy,
+		labels:    map[Kind]map[string]int{},
+		originals: map[string]string{},
+	}
+}
+
+// Text redacts one piece of text and returns the result.
+//
+// It returns a *BlockedError when the policy blocks a kind that the text
+// holds. The text is then empty, and the session is not changed.
+func (session *Session) Text(text string) (string, error) {
+	turns, err := session.Turns([]string{text})
+	if err != nil {
+		return "", err
+	}
+
+	return turns[0], nil
+}
+
+// Turns redacts the turns of a conversation, in order, and returns them.
+//
+// The turns are read together. A card number spoken over several turns gives
+// one label, and an answer in one turn is redacted when the turn before it
+// asked for the value.
+//
+// It returns a *BlockedError when the policy blocks a kind that the turns
+// hold. The turns are then nil, and the session is not changed.
+func (session *Session) Turns(turns []string) ([]string, error) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+
+	st := newScan(session.policy, turns, copyLabels(session.labels), maps.Clone(session.originals))
+	st.run()
+
+	if len(st.blocked) > 0 {
+		return nil, &BlockedError{Kinds: slices.Clone(st.blocked)}
+	}
+
+	outputs := st.render()
+	session.labels = st.labels
+	session.originals = st.originals
+	session.findings = append(session.findings, st.ordered()...)
+
+	return outputs, nil
+}
+
+// Findings returns every value found so far. Findings are in the order of the
+// calls, and in text order within a call. The caller owns the slice.
+//
+// A blocked call records nothing, because it changes nothing.
+func (session *Session) Findings() []Finding {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+
+	return slices.Clone(session.findings)
+}
+
+// Text masks every kind in text and returns the result.
+//
+// Use it for text that is only logged or scanned once, when no reply will
+// refer to a label. For a conversation, use a Session.
+func Text(text string) string {
+	st := newScan(NewPolicy(), []string{text}, nil, nil)
+	st.run()
+
+	return st.render()[0]
+}
+
+// Scan reports every value that Text would mask, and changes nothing.
+//
+// The offsets in each Finding refer to text.
+func Scan(text string) []Finding {
+	st := newScan(NewPolicy(), []string{text}, nil, nil)
+	st.run()
+
+	return st.ordered()
+}
+
+// Contains reports whether text holds a value of any of the kinds.
+//
+// Use it for a last check before text leaves the process. It costs one full
+// scan, so it is not meant for text that has just been through a Session.
+// With no kinds it returns false.
+func Contains(text string, kinds ...Kind) bool {
+	if len(kinds) == 0 {
+		return false
+	}
+
+	for _, finding := range Scan(text) {
+		if slices.Contains(kinds, finding.Kind) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// run applies every detector, in the order that prevents one kind from
+// hiding or imitating another.
+//
+// Secrets go first, because a token can hold digits that look like a phone
+// number. Email addresses and IBANs go before the number detectors, because
+// they hold digits that a later step could take for something else. Card
+// numbers go before the asked-for values, so a card number in a reply is not
+// taken for a security code. Phone numbers and postcodes go last, because
+// their formats are the loosest.
+func (st *scan) run() {
+	st.emails()
+	st.ibans()
+	st.cardNumbers()
+	st.askedFor()
+	st.nationalInsurance()
+	st.phones()
+	st.postcodes()
+}
+
+// scan is the working state of one call.
+//
+// It holds copies of the label maps, so a call that is blocked leaves the
+// session unchanged. The text of each turn is never changed. work is a copy
+// where every claimed value is replaced by a '#', which stops a later
+// detector from finding the same text again. Both strings have the same
+// length, so an offset in work is an offset in the turn.
+type scan struct {
+	policy    *Policy
+	turns     []scanTurn
+	labels    map[Kind]map[string]int
+	originals map[string]string
+	findings  []turnFinding
+	blocked   []Kind
+}
+
+// scanTurn is one turn of the conversation.
+type scanTurn struct {
+	text         string
+	work         []byte
+	replacements []replacement
+}
+
+// replacement is one label written over one span of a turn.
+type replacement struct {
+	start, end int
+	label      string
+}
+
+// turnFinding is a finding with the turn it came from, which is used to sort
+// the findings of one call into text order.
+type turnFinding struct {
+	turn    int
+	finding Finding
+}
+
+// newScan prepares a call. It copies the label maps it is given, so it can
+// change them without touching the session.
+func newScan(policy *Policy, turns []string, labels map[Kind]map[string]int, originals map[string]string) *scan {
+	st := &scan{
+		policy:    policy,
+		turns:     make([]scanTurn, len(turns)),
+		labels:    make(map[Kind]map[string]int, len(labels)),
+		originals: make(map[string]string, len(originals)),
+	}
+	for kind, values := range labels {
+		st.labels[kind] = maps.Clone(values)
+	}
+
+	maps.Copy(st.originals, originals)
+
+	for index, text := range turns {
+		st.turns[index] = scanTurn{text: text, work: []byte(text)}
+	}
+
+	return st
+}
+
+// masked returns a turn with every claimed value replaced by a '#'. A '#'
+// ends a run of numbers and does not match a letter, so it separates a
+// claimed value from the text around it.
+func (st *scan) masked(turn int) string {
+	return string(st.turns[turn].work)
+}
+
+// mask marks [start,end) of a turn as spoken for.
+func (st *scan) mask(turn, start, end int) {
+	for index := start; index < end; index++ {
+		st.turns[turn].work[index] = '#'
+	}
+}
+
+// label returns the label for a value, giving a new value the next number for
+// its kind.
+func (st *scan) label(kind Kind, value string) string {
+	values := st.labels[kind]
+	if values == nil {
+		values = map[string]int{}
+		st.labels[kind] = values
+	}
+
+	number, seen := values[value]
+	if !seen {
+		number = len(values) + 1
+		values[value] = number
+	}
+
+	return kind.label(number)
+}
+
+// plan returns the action for a kind, and the label for a value when the
+// action is Mask.
+func (st *scan) plan(kind Kind, value string) (Action, string) {
+	action := st.policy.ActionFor(kind)
+	if action != Mask {
+		return action, ""
+	}
+
+	return Mask, st.label(kind, value)
+}
+
+// claim records one value at [start,end) of a turn.
+func (st *scan) claim(turn, start, end int, kind Kind, value string) {
+	action, label := st.plan(kind, value)
+	st.place(turn, start, end, kind, action, label)
+
+	if action == Mask {
+		st.remember(label, st.turns[turn].text[start:end])
+	}
+}
+
+// place records one span of a value. A value that spans several turns gives
+// one call per turn.
+func (st *scan) place(turn, start, end int, kind Kind, action Action, label string) {
+	st.mask(turn, start, end)
+
+	if action == Allow {
+		return
+	}
+
+	finding := Finding{Kind: kind, Label: label, Action: action, Start: start, End: end}
+
+	st.findings = append(st.findings, turnFinding{turn: turn, finding: finding})
+	if action == Mask {
+		st.turns[turn].replacements = append(
+			st.turns[turn].replacements,
+			replacement{start: start, end: end, label: label},
+		)
+	}
+
+	if action == Block && !slices.Contains(st.blocked, kind) {
+		st.blocked = append(st.blocked, kind)
+	}
+}
+
+// remember keeps the text that Restore puts back for a label.
+func (st *scan) remember(label, value string) {
+	if _, seen := st.originals[label]; !seen {
+		st.originals[label] = value
+	}
+}
+
+// render returns the redacted turns.
+func (st *scan) render() []string {
+	outputs := make([]string, len(st.turns))
+	for index, turn := range st.turns {
+		outputs[index] = apply(turn.text, turn.replacements)
+	}
+
+	return outputs
+}
+
+// ordered returns the findings of the call in text order.
+func (st *scan) ordered() []Finding {
+	slices.SortStableFunc(st.findings, func(a, b turnFinding) int {
+		if a.turn != b.turn {
+			return a.turn - b.turn
+		}
+
+		return a.finding.Start - b.finding.Start
+	})
+
+	findings := make([]Finding, len(st.findings))
+	for index, each := range st.findings {
+		findings[index] = each.finding
+	}
+
+	return findings
+}
+
+// copyLabels returns a deep copy of the label numbers of a session.
+func copyLabels(labels map[Kind]map[string]int) map[Kind]map[string]int {
+	copied := make(map[Kind]map[string]int, len(labels))
+	for kind, values := range labels {
+		copied[kind] = maps.Clone(values)
+	}
+
+	return copied
+}
+
+// apply writes the labels over the text in one pass. A replacement that
+// overlaps an earlier one is skipped, which keeps a value inside another
+// value from corrupting the output.
+func apply(text string, replacements []replacement) string {
+	if len(replacements) == 0 {
+		return text
+	}
+
+	slices.SortStableFunc(replacements, func(a, b replacement) int { return a.start - b.start })
+
+	var builder strings.Builder
+	builder.Grow(len(text))
+
+	done := 0
+	for _, each := range replacements {
+		if each.start < done {
+			continue
+		}
+
+		builder.WriteString(text[done:each.start])
+		builder.WriteString(each.label)
+		done = each.end
+	}
+
+	builder.WriteString(text[done:])
+
+	return builder.String()
+}

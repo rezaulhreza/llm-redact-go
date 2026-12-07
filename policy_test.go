@@ -1,0 +1,130 @@
+package redact
+
+import (
+	"testing"
+)
+
+// TestNewPolicyMasksEverything checks that the zero policy is safe to use
+// without configuration.
+func TestNewPolicyMasksEverything(t *testing.T) {
+	t.Parallel()
+
+	policy := NewPolicy()
+	for _, kind := range Kinds() {
+		if got := policy.ActionFor(kind); got != Mask {
+			t.Errorf("ActionFor(%s) = %v, want Mask", kind, got)
+		}
+	}
+}
+
+// TestPolicyActions checks every action, and the kind it does not touch.
+func TestPolicyActions(t *testing.T) {
+	t.Parallel()
+
+	policy := NewPolicy().
+		Allow(Email).
+		Block(Phone).
+		Audit(Postcode).
+		Mask(CardNumber)
+
+	cases := map[Kind]Action{
+		Email:      Allow,
+		Phone:      Block,
+		Postcode:   Audit,
+		CardNumber: Mask,
+		IBAN:       Mask,
+	}
+	for kind, want := range cases {
+		if got := policy.ActionFor(kind); got != want {
+			t.Errorf("ActionFor(%s) = %v, want %v", kind, got, want)
+		}
+	}
+}
+
+// TestPolicySessionCopiesPolicy checks that changing a policy after a session
+// exists does not change that session.
+func TestPolicySessionCopiesPolicy(t *testing.T) {
+	t.Parallel()
+
+	policy := NewPolicy()
+	session := policy.Session()
+	policy.Allow(Email)
+
+	got, err := session.Text("Mail sam@example.com.")
+	if err != nil {
+		t.Fatalf("Text returned %v", err)
+	}
+
+	if want := "Mail [EMAIL_1]."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestActionString checks the text of each action.
+func TestActionString(t *testing.T) {
+	t.Parallel()
+
+	cases := map[Action]string{
+		Allow: "allow",
+		Mask:  "mask",
+		Block: "block",
+		Audit: "audit",
+	}
+	for action, want := range cases {
+		if got := action.String(); got != want {
+			t.Errorf("Action(%d).String() = %q, want %q", action, got, want)
+		}
+	}
+
+	if got := Action(99).String(); got != "action(99)" {
+		t.Errorf("Action(99).String() = %q", got)
+	}
+}
+
+// TestKindsCoverEveryKind checks that the exported lists describe every kind
+// exactly once.
+func TestKindsCoverEveryKind(t *testing.T) {
+	t.Parallel()
+
+	kinds := Kinds()
+
+	seen := map[Kind]bool{}
+	for _, kind := range kinds {
+		if seen[kind] {
+			t.Errorf("%s appears twice", kind)
+		}
+
+		seen[kind] = true
+		if kind.String() != string(kind) {
+			t.Errorf("%s.String() = %q", kind, kind.String())
+		}
+	}
+
+	for _, kind := range PersonalData {
+		if !seen[kind] {
+			t.Errorf("personal kind %s is missing from Kinds", kind)
+		}
+	}
+
+	for _, kind := range Secrets {
+		if !seen[kind] {
+			t.Errorf("secret kind %s is missing from Kinds", kind)
+		}
+	}
+
+	if len(kinds) != len(PersonalData)+len(Secrets) {
+		t.Errorf("Kinds has %d entries, want %d", len(kinds), len(PersonalData)+len(Secrets))
+	}
+}
+
+// TestKindsReturnsACopy checks that a caller cannot change the package lists.
+func TestKindsReturnsACopy(t *testing.T) {
+	t.Parallel()
+
+	kinds := Kinds()
+	kinds[0] = "changed"
+
+	if Kinds()[0] == "changed" {
+		t.Error("Kinds shared its slice with the caller")
+	}
+}
