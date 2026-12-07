@@ -210,13 +210,24 @@ var nationalRules = []idRule{
 		valid:     australiaMedicareValid,
 		context:   australiaMedicareContext,
 	},
-	// An Australian business number, eleven digits with a weighted check
-	// against modulus 89. See the ATO ABN specification.
+	// An Australian business number in the written form, with spaces between
+	// the groups. Eleven digits with a weighted check against modulus 89.
+	// The grouping makes the number distinctive. See the ATO ABN
+	// specification.
 	{
 		kind:      AustraliaABN,
-		pattern:   regexp.MustCompile(`\b[0-9]{2} ?[0-9]{3} ?[0-9]{3} ?[0-9]{3}\b`),
+		pattern:   regexp.MustCompile(`\b[0-9]{2} [0-9]{3} [0-9]{3} [0-9]{3}\b`),
 		normalise: digitsOnly,
 		valid:     australiaABNValid,
+	},
+	// The same number written as eleven plain digits, which looks like any
+	// other reference, so it needs a context word.
+	{
+		kind:      AustraliaABN,
+		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
+		normalise: digitsOnly,
+		valid:     australiaABNValid,
+		context:   australiaABNContext,
 	},
 	// An Indian Aadhaar number, twelve digits with a Verhoeff check digit.
 	// Twelve digits alone are too common, so a context word is required.
@@ -278,6 +289,8 @@ var (
 	australiaTFNContext = regexp.MustCompile(`(?i)\b(?:tfn|tax\s+file\s+number)\b`)
 	// "Medicare" and "Medicare number".
 	australiaMedicareContext = regexp.MustCompile(`(?i)\bmedicare\b`)
+	// "ABN" and "Australian Business Number".
+	australiaABNContext = regexp.MustCompile(`(?i)\b(?:abn|australian\s+business\s+number)\b`)
 	// "Aadhaar", "Aadhar" and "UIDAI".
 	indiaAadhaarContext = regexp.MustCompile(`(?i)\b(?:aadhaar|aadhar|uidai)\b`)
 	// "CPF".

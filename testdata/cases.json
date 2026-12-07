@@ -788,6 +788,25 @@
     "blocked": false
   },
   {
+    "name": "australian abn written as plain digits without a context word",
+    "input": "Reference 51824753556",
+    "output": "Reference 51824753556",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "australian abn written as plain digits with a context word",
+    "input": "ABN 51824753556",
+    "output": "ABN [AU_ABN_1]",
+    "findings": [
+      {
+        "kind": "au_abn",
+        "label": "[AU_ABN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "indian aadhaar with a context word",
     "input": "Aadhaar 2345 6789 0124",
     "output": "Aadhaar [IN_AADHAAR_1]",
@@ -916,7 +935,7 @@
   {
     "name": "passport machine-readable zone with a broken check digit",
     "input": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
-    "output": "P\u003cUTOERIKSSON\u003c\u003cANNA\u003cMARIA\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\nL898902C37UTO7408122F1204159ZE184226B\u003c\u003c\u003c\u003c\u003c10",
+    "output": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
     "findings": [],
     "blocked": false
   },
