@@ -100,20 +100,47 @@ func TestKindsCoverEveryKind(t *testing.T) {
 		}
 	}
 
-	for _, kind := range PersonalData {
+	for _, kind := range PersonalData() {
 		if !seen[kind] {
 			t.Errorf("personal kind %s is missing from Kinds", kind)
 		}
 	}
 
-	for _, kind := range Secrets {
+	for _, kind := range Secrets() {
 		if !seen[kind] {
 			t.Errorf("secret kind %s is missing from Kinds", kind)
 		}
 	}
 
-	if len(kinds) != len(PersonalData)+len(Secrets) {
-		t.Errorf("Kinds has %d entries, want %d", len(kinds), len(PersonalData)+len(Secrets))
+	if len(kinds) != len(PersonalData())+len(Secrets()) {
+		t.Errorf("Kinds has %d entries, want %d", len(kinds), len(PersonalData())+len(Secrets()))
+	}
+}
+
+// TestKindListsReturnCopies checks that a caller cannot change a kind list
+// through the slice it was given.
+func TestKindListsReturnCopies(t *testing.T) {
+	t.Parallel()
+
+	lists := map[string]func() []Kind{
+		"PersonalData":    PersonalData,
+		"NationalIDs":     NationalIDs,
+		"TravelDocuments": TravelDocuments,
+		"Secrets":         Secrets,
+		"Kinds":           Kinds,
+	}
+	for name, list := range lists {
+		first := list()
+		if len(first) == 0 {
+			t.Errorf("%s returned no kinds", name)
+			continue
+		}
+
+		first[0] = "changed"
+
+		if list()[0] == "changed" {
+			t.Errorf("%s shared its slice with the caller", name)
+		}
 	}
 }
 

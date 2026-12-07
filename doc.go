@@ -21,18 +21,18 @@
 //
 // The package finds card numbers, card security codes, card expiry dates,
 // IBANs, sort codes and account numbers, email addresses, phone numbers and
-// UK postcodes. It finds the credential formats listed in Secrets, such as
+// UK postcodes. It finds the credential formats that Secrets returns, such as
 // cloud keys, API tokens and private keys, and the values assigned to names
 // such as "password" and "api_key".
 //
-// The national identifiers in NationalIDs are covered. A number is redacted
+// The national identifiers that NationalIDs returns are covered. A number is redacted
 // only when its check digit is right, and a number without a check digit also
 // needs a context word such as "SSN" or "Steuer-ID" near it. The kinds cover
 // the United Kingdom, the United States, Canada, Germany, France, Spain,
 // Italy, the Netherlands, Poland, Sweden, Belgium, Australia, India and
 // Brazil.
 //
-// Passport numbers are in TravelDocuments. A passport number alone is only
+// Passport numbers are in the TravelDocuments list. A passport number alone is only
 // redacted near a word such as "passport" or "Reisepass", because its format
 // is the same as any other short code. A machine-readable zone from a
 // passport page is found on its own, because its check digits must all be

@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -66,9 +67,9 @@ const (
 	PassportMRZ           Kind = "passport_mrz"
 )
 
-// NationalIDs lists every national identifier that this package finds. Do
-// not modify the slice.
-var NationalIDs = []Kind{
+// nationalKinds lists every national identifier, in the order this package
+// applies the rules.
+var nationalKinds = []Kind{
 	UKNationalInsurance,
 	USSocialSecurity,
 	USITIN,
@@ -90,9 +91,8 @@ var NationalIDs = []Kind{
 	BrazilCPF,
 }
 
-// TravelDocuments lists the travel documents that this package finds. Do not
-// modify the slice.
-var TravelDocuments = []Kind{
+// travelKinds lists the travel documents that this package finds.
+var travelKinds = []Kind{
 	Passport,
 	PassportMRZ,
 }
@@ -114,21 +114,37 @@ var personalKinds = []Kind{
 // PersonalData lists every kind of personal data that this package finds. It
 // includes the national identifiers and the travel documents. Do not modify
 // the slice.
-var PersonalData = personalData()
-
-// personalData builds the list from the kinds that this package finds, so the
-// list cannot drift from the detectors.
-func personalData() []Kind {
-	kinds := make([]Kind, 0, len(personalKinds)+len(NationalIDs)+len(TravelDocuments))
+// PersonalData returns every kind of personal data that this package finds,
+// including the national identifiers and the travel documents. The caller
+// owns the slice.
+func PersonalData() []Kind {
+	kinds := make([]Kind, 0, len(personalKinds)+len(nationalKinds)+len(travelKinds))
 	kinds = append(kinds, personalKinds...)
-	kinds = append(kinds, NationalIDs...)
+	kinds = append(kinds, nationalKinds...)
 
-	return append(kinds, TravelDocuments...)
+	return append(kinds, travelKinds...)
 }
 
-// Secrets lists every kind of credential or key that this package finds. Do
-// not modify the slice.
-var Secrets = []Kind{
+// NationalIDs returns every national identifier that this package finds. The
+// caller owns the slice.
+func NationalIDs() []Kind {
+	return slices.Clone(nationalKinds)
+}
+
+// TravelDocuments returns the travel documents that this package finds. The
+// caller owns the slice.
+func TravelDocuments() []Kind {
+	return slices.Clone(travelKinds)
+}
+
+// Secrets returns every kind of credential or key that this package finds.
+// The caller owns the slice.
+func Secrets() []Kind {
+	return slices.Clone(secretKinds)
+}
+
+// secretKinds lists every kind of credential or key that this package finds.
+var secretKinds = []Kind{
 	AWSAccessKey,
 	GitHubToken,
 	GitLabToken,
@@ -144,10 +160,13 @@ var Secrets = []Kind{
 
 // Kinds returns every kind, personal data first. The caller owns the slice.
 func Kinds() []Kind {
-	kinds := make([]Kind, 0, len(PersonalData)+len(Secrets))
-	kinds = append(kinds, PersonalData...)
+	personal := PersonalData()
+	secrets := Secrets()
 
-	return append(kinds, Secrets...)
+	kinds := make([]Kind, 0, len(personal)+len(secrets))
+	kinds = append(kinds, personal...)
+
+	return append(kinds, secrets...)
 }
 
 // String returns the kind as text, such as "email".
