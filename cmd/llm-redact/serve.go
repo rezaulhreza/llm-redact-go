@@ -81,7 +81,8 @@ func runServe(args []string, stderr io.Writer) int {
 		Upstreams:          cfg.Upstreams,
 		Policy:             policy,
 		Logger:             logger,
-		AllowUninspectable: cfg.Uninspectable == "allow",
+		AllowUninspectable: cfg.Uninspectable == settingAllow,
+		AllowAttachments:   cfg.Attachments == settingAllow,
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "llm-redact serve: %v\n", err)

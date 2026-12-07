@@ -33,6 +33,10 @@ func TestDefaultConfig(t *testing.T) {
 		t.Errorf("uninspectable = %q, want block", cfg.Uninspectable)
 	}
 
+	if cfg.Attachments != "block" {
+		t.Errorf("attachments = %q, want block", cfg.Attachments)
+	}
+
 	policy, err := cfg.policy()
 	if err != nil {
 		t.Fatalf("policy() error = %v", err)
@@ -89,6 +93,7 @@ func TestConfigOverrides(t *testing.T) {
 	path := writeConfig(t, `
 listen: 127.0.0.1:9999
 uninspectable: allow
+attachments: allow
 upstreams:
   local: http://localhost:11434
 policy:
@@ -104,6 +109,10 @@ policy:
 
 	if cfg.Uninspectable != "allow" {
 		t.Errorf("uninspectable = %q, want allow", cfg.Uninspectable)
+	}
+
+	if cfg.Attachments != "allow" {
+		t.Errorf("attachments = %q, want allow", cfg.Attachments)
 	}
 
 	if cfg.Listen != "127.0.0.1:9999" {
@@ -145,6 +154,11 @@ func TestConfigErrors(t *testing.T) {
 			name: "unknown policy key",
 			body: "policy:\n  mystery: true\n",
 			want: "mystery",
+		},
+		{
+			name: "unknown attachments",
+			body: "attachments: maybe\n",
+			want: "maybe",
 		},
 		{
 			name: "unknown uninspectable",

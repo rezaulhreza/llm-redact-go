@@ -300,8 +300,10 @@ func appendJSONEscaped(dst []byte, text string) []byte {
 type requestContext struct {
 	key            string
 	objectType     string
+	parentType     string
 	inSource       bool
 	inCacheControl bool
+	parent         *jsonNode
 }
 
 // skipRequestString reports whether a request value must stay exactly as it
@@ -319,39 +321,6 @@ func skipRequestString(ctx requestContext, value string) bool {
 	}
 
 	return strings.HasPrefix(value, "data:")
-}
-
-// walkRequest calls visit for every request string that may hold data, in
-// document order. The context says where the value sits, so an opaque payload
-// is left alone and a user id is not.
-func walkRequest(node *jsonNode, ctx requestContext, visit func(node *jsonNode)) {
-	switch node.kind {
-	case jsonString:
-		if !skipRequestString(ctx, node.text) {
-			visit(node)
-		}
-	case jsonNull, jsonBool, jsonNumber:
-	case jsonArray:
-		for _, item := range node.items {
-			walkRequest(item, ctx, visit)
-		}
-	case jsonObject:
-		objectType := ctx.objectType
-
-		if kind := memberOf(node, fieldType); kind != nil && kind.kind == jsonString {
-			objectType = kind.text
-		}
-
-		for _, member := range node.members {
-			child := ctx
-			child.key = member.key
-			child.objectType = objectType
-			child.inSource = ctx.inSource || member.key == "source"
-			child.inCacheControl = ctx.inCacheControl || member.key == "cache_control"
-
-			walkRequest(member.value, child, visit)
-		}
-	}
 }
 
 // skipKey reports whether reply values under a key must stay exactly as they
@@ -422,46 +391,11 @@ func restoreInnerJSON(session *redact.Session, text string) string {
 
 // redactJSON rewrites every string value of a JSON body with one Turns call,
 // so a value that one part of the body asks for is removed from every part.
+// An attachment is passed unchanged, as if attachments were allowed.
 func redactJSON(body []byte, session *redact.Session) ([]byte, error) {
-	root, err := parseJSON(body)
-	if err != nil {
-		return nil, err
-	}
+	redacted, _, err := redactJSONWithAttachments(body, session, true)
 
-	nodes := make([]*jsonNode, 0, 16)
-	values := make([]string, 0, 16)
-
-	walkRequest(root, requestContext{}, func(node *jsonNode) {
-		nodes = append(nodes, node)
-		values = append(values, node.text)
-	})
-
-	// An untouched body keeps the exact bytes the client sent.
-	if len(values) == 0 {
-		return body, nil
-	}
-
-	redacted, err := session.Turns(values)
-	if err != nil {
-		return nil, err
-	}
-
-	changed := false
-
-	for index, node := range nodes {
-		if redacted[index] != node.text {
-			node.setText(redacted[index])
-
-			changed = true
-		}
-	}
-
-	// An untouched body keeps the exact bytes the client sent.
-	if !changed {
-		return body, nil
-	}
-
-	return root.appendTo(make([]byte, 0, len(body))), nil
+	return redacted, err
 }
 
 // restoreJSON puts labels back in every string value of a JSON body. A body

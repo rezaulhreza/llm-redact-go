@@ -22,6 +22,9 @@ import (
 	redact "github.com/rezaulhreza/llm-redact-go"
 )
 
+// mediaJSON names a JSON body or reply.
+const mediaJSON = "application/json"
+
 // defaultMaxBodyBytes is the request limit when Config leaves it unset. A
 // coding agent can send a large prompt, so the limit is generous.
 const defaultMaxBodyBytes int64 = 32 << 20
@@ -42,6 +45,10 @@ type Config struct {
 	// The zero value refuses it, because a privacy control must not forward
 	// what it cannot read.
 	AllowUninspectable bool
+	// AllowAttachments forwards base64 and data URL attachments that the
+	// gateway cannot read. The zero value refuses them. A text-based
+	// attachment is always read and redacted.
+	AllowAttachments bool
 }
 
 // Gateway is a reverse proxy that redacts requests and restores replies.
@@ -53,6 +60,7 @@ type Gateway struct {
 	logger             *slog.Logger
 	maxBody            int64
 	allowUninspectable bool
+	allowAttachments   bool
 	proxy              *httputil.ReverseProxy
 }
 
@@ -93,6 +101,7 @@ func New(cfg Config) (*Gateway, error) {
 		logger:             cfg.Logger,
 		maxBody:            maxBody,
 		allowUninspectable: cfg.AllowUninspectable,
+		allowAttachments:   cfg.AllowAttachments,
 	}
 	gateway.proxy = &httputil.ReverseProxy{
 		Rewrite:        gateway.rewriteRequest,
@@ -188,10 +197,17 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r = r.WithContext(context.WithValue(r.Context(), stateKey{}, state))
 
-	if err := gateway.prepareRequest(r, session); err != nil {
+	if err := gateway.prepareRequest(r, state); err != nil {
 		var blocked *redact.BlockedError
 		if errors.As(err, &blocked) {
 			writeBlocked(recorder, state.format, blocked)
+
+			return
+		}
+
+		var attachmentErr *attachmentError
+		if errors.As(err, &attachmentErr) {
+			writeGatewayError(recorder, http.StatusUnsupportedMediaType, attachmentErr.Error(), "llm_redact_attachment", state.format)
 
 			return
 		}
@@ -226,10 +242,11 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // requestState carries the route and the session to the proxy callbacks.
 type requestState struct {
-	upstream *url.URL
-	restPath string
-	format   wireFormat
-	session  *redact.Session
+	upstream    *url.URL
+	restPath    string
+	format      wireFormat
+	session     *redact.Session
+	attachments int
 }
 
 // stateKey is the context key of the request state. The type is unexported,
@@ -238,18 +255,18 @@ type stateKey struct{}
 
 // prepareRequest redacts the query values and the body before the upstream
 // sees either.
-func (gateway *Gateway) prepareRequest(r *http.Request, session *redact.Session) error {
-	if err := redactQuery(r, session); err != nil {
+func (gateway *Gateway) prepareRequest(r *http.Request, state *requestState) error {
+	if err := redactQuery(r, state.session); err != nil {
 		return err
 	}
 
-	return gateway.prepareBody(r, session)
+	return gateway.prepareBody(r, state)
 }
 
 // prepareBody reads the request body, redacts what it can inspect, and
 // replaces the body with an uncompressed result. A body that the gateway
 // cannot read is refused unless the config allows it through.
-func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) error {
+func (gateway *Gateway) prepareBody(r *http.Request, state *requestState) error {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
 	}
@@ -266,10 +283,12 @@ func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) er
 
 	media := mediaType(r.Header.Get("Content-Type"))
 
-	rewritten, err := gateway.inspectBody(data, media, session)
+	rewritten, attachments, err := gateway.inspectBody(data, media, state.session)
 	if err != nil {
 		return err
 	}
+
+	state.attachments += attachments
 
 	restoreBody(r, rewritten)
 	r.Header.Del("Content-Encoding")
@@ -278,9 +297,9 @@ func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) er
 }
 
 // inspectBody redacts one decoded body by its media type.
-func (gateway *Gateway) inspectBody(data []byte, media string, session *redact.Session) ([]byte, error) {
+func (gateway *Gateway) inspectBody(data []byte, media string, session *redact.Session) ([]byte, int, error) {
 	if len(data) == 0 {
-		return data, nil
+		return data, 0, nil
 	}
 
 	isJSON := isJSONMedia(media)
@@ -289,29 +308,31 @@ func (gateway *Gateway) inspectBody(data []byte, media string, session *redact.S
 
 	switch {
 	case isJSON || (media == "" && looksLikeJSON(data)):
-		redacted, err := redactJSON(data, session)
+		redacted, attachments, err := redactJSONWithAttachments(data, session, gateway.allowAttachments)
 		if err == nil {
-			return redacted, nil
+			return redacted, attachments, nil
 		}
 
 		if !errors.Is(err, errNotJSON) {
-			return nil, err
+			return nil, attachments, err
 		}
 
 		return gateway.uninspectable(data, media)
 	case isText:
 		redacted, err := session.Text(string(data))
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		if redacted == string(data) {
-			return data, nil
+			return data, 0, nil
 		}
 
-		return []byte(redacted), nil
+		return []byte(redacted), 0, nil
 	case isForm:
-		return redactForm(data, session)
+		form, err := redactForm(data, session)
+
+		return form, 0, err
 	}
 
 	return gateway.uninspectable(data, media)
@@ -319,12 +340,12 @@ func (gateway *Gateway) inspectBody(data []byte, media string, session *redact.S
 
 // uninspectable forwards a body when the config allows it, and refuses it
 // otherwise.
-func (gateway *Gateway) uninspectable(data []byte, media string) ([]byte, error) {
+func (gateway *Gateway) uninspectable(data []byte, media string) ([]byte, int, error) {
 	if gateway.allowUninspectable {
-		return data, nil
+		return data, 0, nil
 	}
 
-	return nil, &uninspectableError{media: media}
+	return nil, 0, &uninspectableError{media: media}
 }
 
 // looksLikeJSON reports whether the first non-space byte starts a JSON object
@@ -449,7 +470,7 @@ func sniffReply(response *http.Response) string {
 
 		switch character {
 		case '{', '[':
-			return "application/json"
+			return mediaJSON
 		case 'd', 'e':
 			start, _ := reader.Peek(offset + 6)
 			if offset+6 <= len(start) {
@@ -517,8 +538,11 @@ func (gateway *Gateway) logRequest(route string, r *http.Request, status int, st
 	}
 
 	counts := map[string]int{}
+	attachments := 0
 
 	if state, ok := r.Context().Value(stateKey{}).(*requestState); ok {
+		attachments = state.attachments
+
 		for _, finding := range state.session.Findings() {
 			counts[finding.Kind.String()]++
 		}
@@ -532,6 +556,7 @@ func (gateway *Gateway) logRequest(route string, r *http.Request, status int, st
 		slog.Int("status", status),
 		slog.Duration("duration", time.Since(start)),
 		slog.Any("findings", counts),
+		slog.Int("attachments", attachments),
 	)
 }
 
@@ -619,7 +644,7 @@ func mediaType(header string) string {
 
 // isJSONMedia reports whether a media type holds JSON.
 func isJSONMedia(media string) bool {
-	return media == "application/json" || strings.HasSuffix(media, "+json")
+	return media == mediaJSON || strings.HasSuffix(media, "+json")
 }
 
 // providerError is the error body that Anthropic clients expect.
@@ -650,7 +675,7 @@ type gatewayDetail struct {
 // writeGatewayError answers with a JSON error in the shape the provider uses,
 // so the client shows the message instead of failing on a parse.
 func writeGatewayError(w http.ResponseWriter, status int, message, code string, format wireFormat) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", mediaJSON)
 	w.WriteHeader(status)
 
 	// A server error tells the client to retry. A client error does not.

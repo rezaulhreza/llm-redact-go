@@ -12,12 +12,19 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// The two values that the block-or-allow settings take.
+const (
+	settingBlock = "block"
+	settingAllow = "allow"
+)
+
 // config is the YAML file that serve and check read.
 type config struct {
 	Listen        string            `yaml:"listen"`
 	Upstreams     map[string]string `yaml:"upstreams"`
 	Policy        policyConfig      `yaml:"policy"`
 	Uninspectable string            `yaml:"uninspectable"`
+	Attachments   string            `yaml:"attachments"`
 }
 
 // policyConfig names one action for a default and for groups of kinds.
@@ -41,7 +48,8 @@ func defaultConfig() config {
 			Default: "mask",
 			Block:   []string{"secrets"},
 		},
-		Uninspectable: "block",
+		Uninspectable: settingBlock,
+		Attachments:   settingBlock,
 	}
 }
 
@@ -101,6 +109,10 @@ func readConfig(path string) (config, error) {
 		cfg.Uninspectable = raw.Uninspectable
 	}
 
+	if raw.Attachments != "" {
+		cfg.Attachments = raw.Attachments
+	}
+
 	if raw.Policy.Default != "" {
 		cfg.Policy.Default = raw.Policy.Default
 	}
@@ -141,8 +153,12 @@ func (cfg config) validate() error {
 		return errors.New("upstreams must name at least one route")
 	}
 
-	if cfg.Uninspectable != "block" && cfg.Uninspectable != "allow" {
+	if cfg.Uninspectable != settingBlock && cfg.Uninspectable != settingAllow {
 		return fmt.Errorf("uninspectable %q must be block or allow", cfg.Uninspectable)
+	}
+
+	if cfg.Attachments != settingBlock && cfg.Attachments != settingAllow {
+		return fmt.Errorf("attachments %q must be block or allow", cfg.Attachments)
 	}
 
 	if _, err := parseAction(cfg.Policy.Default); err != nil {
@@ -209,9 +225,9 @@ func parseAction(name string) (redact.Action, error) {
 	switch name {
 	case "mask":
 		return redact.Mask, nil
-	case "block":
+	case settingBlock:
 		return redact.Block, nil
-	case "allow":
+	case settingAllow:
 		return redact.Allow, nil
 	case "audit":
 		return redact.Audit, nil
