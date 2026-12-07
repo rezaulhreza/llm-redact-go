@@ -59,6 +59,10 @@ func TestLoadFixture(t *testing.T) {
 		t.Errorf("ollama upstream = %q, want the local address", got)
 	}
 
+	if got := cfg.Upstreams["opencode"]; got != "https://opencode.ai/inference/go/openai" {
+		t.Errorf("opencode upstream = %q, want the OpenAI-compatible prefix", got)
+	}
+
 	policy, err := cfg.policy()
 	if err != nil {
 		t.Fatalf("policy() error = %v", err)

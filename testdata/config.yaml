@@ -9,8 +9,9 @@
 #
 #   Claude Code      ANTHROPIC_BASE_URL=http://127.0.0.1:8787/anthropic
 #   Codex            base_url = "http://127.0.0.1:8787/openai/v1"
-#   OpenRouter       baseURL  = "http://127.0.0.1:8787/openrouter/api/v1"
+#   OpenRouter       baseURL  = "http://127.0.0.1:8787/openrouter/v1"
 #   Ollama           baseURL  = "http://127.0.0.1:8787/ollama/v1"
+#   OpenCode Go      baseURL  = "http://127.0.0.1:8787/opencode/v1"
 #
 # The policy masks everything except the kinds that are blocked. A blocked
 # request never reaches the provider, and the client gets the provider's own
@@ -23,6 +24,7 @@ upstreams:
   openai: https://api.openai.com
   openrouter: https://openrouter.ai/api
   ollama: http://localhost:11434
+  opencode: https://opencode.ai/inference/go/openai
 
 policy:
   # mask, block, allow or audit. Mask is the default for every kind.
