@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -602,5 +603,78 @@ func checkOpenAIBlocked(t *testing.T, body []byte) {
 
 	if parsed.Error.Code != "llm_redact_blocked" {
 		t.Errorf("error code = %q, want llm_redact_blocked", parsed.Error.Code)
+	}
+}
+
+func TestGatewayLogsCountsWithoutValues(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"text":"[EMAIL_1]"}`))
+	})
+
+	proxy, err := New(Config{
+		Upstreams: map[string]string{"anthropic": fake.server.URL},
+		Policy:    redact.NewPolicy(),
+		Logger:    slog.New(slog.NewJSONHandler(&logs, nil)),
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	done := make(chan struct{})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxy.ServeHTTP(w, r)
+		close(done)
+	}))
+	t.Cleanup(server.Close)
+
+	request, err := http.NewRequest(http.MethodPost, server.URL+"/anthropic/v1/messages", strings.NewReader(`{"content":"user@example.com"}`))
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
+
+	request.Header.Set("Authorization", "Bearer secret-token")
+
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatalf("Do() error = %v", err)
+	}
+
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
+
+	<-done
+
+	var line map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+		t.Fatalf("Unmarshal() error = %v, log = %q", err, logs.String())
+	}
+
+	if line["method"] != http.MethodPost || line["route"] != "anthropic" || line["path"] != "/anthropic/v1/messages" {
+		t.Errorf("log line = %v, want the request fields", line)
+	}
+
+	if line["status"] != float64(http.StatusOK) {
+		t.Errorf("status = %v, want 200", line["status"])
+	}
+
+	if _, found := line["duration"]; !found {
+		t.Error("log line holds no duration")
+	}
+
+	findings, ok := line["findings"].(map[string]any)
+	if !ok || findings["email"] != float64(1) {
+		t.Errorf("findings = %v, want one email", line["findings"])
+	}
+
+	for _, secret := range []string{"user@example.com", "secret-token"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("the log holds %q", secret)
+		}
 	}
 }

@@ -489,3 +489,45 @@ func TestStreamDoneAndCommentsPassThrough(t *testing.T) {
 		t.Errorf("body = %q, want the comment and the done marker unchanged", read)
 	}
 }
+
+func TestStreamFormatComesFromPathNotRoute(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, chatSplitHandler)
+
+	// The route name says nothing about the provider, so the path suffix must
+	// decide that this is a Chat Completions stream.
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+	body := []byte(`{"model":"whatever","messages":[{"role":"user","content":"user@example.com"}]}`)
+
+	events := postParts(t, gateway.Client(), gateway.URL, "/local/v1/chat/completions", body, []string{"[EMAIL_1]"})
+	if got := chatContent(t, events); got != "user@example.com" {
+		t.Errorf("content = %q, want the restored email", got)
+	}
+}
+
+func TestLegacyBufferedReplyAndPromptArray(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"cmpl-1","choices":[{"index":0,"text":"[EMAIL_1]","finish_reason":"stop"}]}`))
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+	body := []byte(`{"model":"legacy-model","prompt":["user@example.com","and a second line"]}`)
+
+	response, reply := post(t, gateway.Client(), gateway.URL+"/local/v1/completions", "application/json", body)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want %d", response.StatusCode, http.StatusOK)
+	}
+
+	if got := string(fake.lastCall(t).body); strings.Contains(got, "user@example.com") || !strings.Contains(got, "[EMAIL_1]") {
+		t.Errorf("upstream body = %s, want labels and no address", got)
+	}
+
+	if !strings.Contains(string(reply), `"text":"user@example.com"`) {
+		t.Errorf("reply = %s, want the restored email", reply)
+	}
+}

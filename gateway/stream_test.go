@@ -433,3 +433,40 @@ func TestAnthropicStreamToolArguments(t *testing.T) {
 		}
 	})
 }
+
+func TestAnthropicSignatureUntouched(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "signature_delta", "signature": "[EMAIL_1]"},
+		})
+		writeSSE(w, "content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	events := postStream(t, gateway.Client(), gateway.URL, "/anthropic/v1/messages", `["unused"]`)
+
+	found := false
+
+	for _, event := range events {
+		delta, ok := event.data[fieldDelta].(map[string]any)
+		if !ok || delta["type"] != "signature_delta" {
+			continue
+		}
+
+		found = true
+
+		if delta["signature"] != "[EMAIL_1]" {
+			t.Errorf("signature = %v, want it unchanged", delta["signature"])
+		}
+	}
+
+	if !found {
+		t.Fatal("the signature event was not sent")
+	}
+}
