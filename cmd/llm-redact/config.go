@@ -14,9 +14,10 @@ import (
 
 // config is the YAML file that serve and check read.
 type config struct {
-	Listen    string            `yaml:"listen"`
-	Upstreams map[string]string `yaml:"upstreams"`
-	Policy    policyConfig      `yaml:"policy"`
+	Listen        string            `yaml:"listen"`
+	Upstreams     map[string]string `yaml:"upstreams"`
+	Policy        policyConfig      `yaml:"policy"`
+	Uninspectable string            `yaml:"uninspectable"`
 }
 
 // policyConfig names one action for a default and for groups of kinds.
@@ -40,6 +41,7 @@ func defaultConfig() config {
 			Default: "mask",
 			Block:   []string{"secrets"},
 		},
+		Uninspectable: "block",
 	}
 }
 
@@ -74,6 +76,10 @@ func loadConfig(path string) (config, error) {
 
 	if raw.Upstreams != nil {
 		cfg.Upstreams = raw.Upstreams
+	}
+
+	if raw.Uninspectable != "" {
+		cfg.Uninspectable = raw.Uninspectable
 	}
 
 	if raw.Policy.Default != "" {
@@ -116,6 +122,10 @@ func (cfg config) validate() error {
 
 	if len(cfg.Upstreams) == 0 {
 		return errors.New("upstreams must name at least one route")
+	}
+
+	if cfg.Uninspectable != "block" && cfg.Uninspectable != "allow" {
+		return fmt.Errorf("uninspectable %q must be block or allow", cfg.Uninspectable)
 	}
 
 	if _, err := parseAction(cfg.Policy.Default); err != nil {

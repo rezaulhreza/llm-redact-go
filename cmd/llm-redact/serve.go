@@ -71,9 +71,10 @@ func runServe(args []string, stderr io.Writer) int {
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	proxy, err := gateway.New(gateway.Config{
-		Upstreams: cfg.Upstreams,
-		Policy:    policy,
-		Logger:    logger,
+		Upstreams:          cfg.Upstreams,
+		Policy:             policy,
+		Logger:             logger,
+		AllowUninspectable: cfg.Uninspectable == "allow",
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "llm-redact serve: %v\n", err)

@@ -400,23 +400,144 @@ func TestGatewayRedactsEveryEndpoint(t *testing.T) {
 	}
 }
 
-func TestGatewayNonJSONBodyPassesThrough(t *testing.T) {
+func TestGatewayRedactsTextBody(t *testing.T) {
 	t.Parallel()
 
 	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"ollama": fake.server.URL})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
 
-	const body = "prompt=user%40example.com&stream=false"
+	const body = "my email is user@example.com"
+	post(t, gateway.Client(), gateway.URL+"/local/v1/complete", "text/plain; charset=utf-8", []byte(body))
 
-	response, _ := post(t, gateway.Client(), gateway.URL+"/ollama/v1/generate", "application/x-www-form-urlencoded", []byte(body))
+	sent := string(fake.lastCall(t).body)
+	if sent != "my email is [EMAIL_1]" {
+		t.Errorf("upstream body = %q, want the redacted text", sent)
+	}
+
+	if got := fake.lastCall(t).headers.Get("Content-Encoding"); got != "" {
+		t.Errorf("upstream Content-Encoding = %q, want none", got)
+	}
+}
+
+func TestGatewayRedactsFormBody(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+	const body = "note=hello+world&email=user%40example.com&empty=&flag"
+	post(t, gateway.Client(), gateway.URL+"/local/v1/complete", "application/x-www-form-urlencoded", []byte(body))
+
+	sent := string(fake.lastCall(t).body)
+
+	const want = "note=hello+world&email=%5BEMAIL_1%5D&empty=&flag"
+
+	if sent != want {
+		t.Errorf("upstream body = %q, want %q", sent, want)
+	}
+}
+
+func TestGatewayRefusesUninspectableBody(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{name: "multipart", contentType: "multipart/form-data; boundary=x", body: "--x\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\nuser@example.com\r\n--x--\r\n"},
+		{name: "octet stream", contentType: "application/octet-stream", body: "user@example.com"},
+		{name: "invalid json", contentType: "application/json", body: `{"email":`},
+		{name: "json with trailing data", contentType: "application/json", body: `{"email":"user@example.com"} extra`},
+		{name: "no content type", contentType: "", body: "user@example.com"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})
+			gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+			response, reply := post(t, gateway.Client(), gateway.URL+"/local/v1/complete", test.contentType, []byte(test.body))
+			if response.StatusCode != http.StatusUnsupportedMediaType {
+				t.Fatalf("status = %d, want 415, body = %s", response.StatusCode, reply)
+			}
+
+			if fake.callCount() != 0 {
+				t.Error("the upstream was called for a body the gateway cannot inspect")
+			}
+		})
+	}
+}
+
+func TestGatewayAllowsUninspectableBody(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	proxy, err := New(Config{
+		Upstreams:          map[string]string{"local": fake.server.URL},
+		Policy:             redact.NewPolicy(),
+		AllowUninspectable: true,
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	server := httptest.NewServer(proxy)
+	t.Cleanup(server.Close)
+
+	const body = "user@example.com"
+
+	response, _ := post(t, server.Client(), server.URL+"/local/v1/complete", "application/octet-stream", []byte(body))
 	if response.StatusCode != http.StatusNoContent {
-		t.Fatalf("status = %d, want %d", response.StatusCode, http.StatusNoContent)
+		t.Fatalf("status = %d, want 204", response.StatusCode)
 	}
 
 	if got := string(fake.lastCall(t).body); got != body {
-		t.Errorf("upstream body = %q, want %q", got, body)
+		t.Errorf("upstream body = %q, want it unchanged", got)
+	}
+}
+
+func TestGatewayRedactsJSONWithoutContentType(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+	post(t, gateway.Client(), gateway.URL+"/local/v1/complete", "", []byte(`{"content":"user@example.com"}`))
+
+	if got := string(fake.lastCall(t).body); !strings.Contains(got, "[EMAIL_1]") {
+		t.Errorf("upstream body = %q, want the label", got)
+	}
+}
+
+func TestGatewayEmptyBodyPasses(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"local": fake.server.URL})
+
+	response, _ := post(t, gateway.Client(), gateway.URL+"/local/v1/complete", "", nil)
+	if response.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", response.StatusCode)
+	}
+
+	if got := len(fake.lastCall(t).body); got != 0 {
+		t.Errorf("upstream body = %d bytes, want empty", got)
 	}
 }
 

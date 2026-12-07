@@ -36,17 +36,22 @@ type Config struct {
 	Logger *slog.Logger
 	// MaxBodyBytes limits a request body. Zero means 32 MiB.
 	MaxBodyBytes int64
+	// AllowUninspectable forwards a body that is not text, JSON or a form.
+	// The zero value refuses it, because a privacy control must not forward
+	// what it cannot read.
+	AllowUninspectable bool
 }
 
 // Gateway is a reverse proxy that redacts requests and restores replies.
 //
 // Create one with New and serve it. A Gateway is safe for concurrent use.
 type Gateway struct {
-	routes  map[string]*url.URL
-	policy  *redact.Policy
-	logger  *slog.Logger
-	maxBody int64
-	proxy   *httputil.ReverseProxy
+	routes             map[string]*url.URL
+	policy             *redact.Policy
+	logger             *slog.Logger
+	maxBody            int64
+	allowUninspectable bool
+	proxy              *httputil.ReverseProxy
 }
 
 // New returns a Gateway for the config. It validates every upstream URL and
@@ -81,10 +86,11 @@ func New(cfg Config) (*Gateway, error) {
 	}
 
 	gateway := &Gateway{
-		routes:  routes,
-		policy:  cfg.Policy,
-		logger:  cfg.Logger,
-		maxBody: maxBody,
+		routes:             routes,
+		policy:             cfg.Policy,
+		logger:             cfg.Logger,
+		maxBody:            maxBody,
+		allowUninspectable: cfg.AllowUninspectable,
 	}
 	gateway.proxy = &httputil.ReverseProxy{
 		Rewrite:        gateway.rewriteRequest,
@@ -172,6 +178,13 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		var uninspectable *uninspectableError
+		if errors.As(err, &uninspectable) {
+			writeGatewayError(recorder, http.StatusUnsupportedMediaType, uninspectable.Error(), "llm_redact_uninspectable", state.format)
+
+			return
+		}
+
 		var encodingErr *encodingError
 		if errors.As(err, &encodingErr) {
 			writeGatewayError(recorder, http.StatusUnsupportedMediaType, encodingErr.Error(), "llm_redact_unsupported_encoding", state.format)
@@ -205,16 +218,11 @@ type requestState struct {
 // so no other package can collide with it.
 type stateKey struct{}
 
-// prepareBody reads a JSON request body, redacts every string value, and
-// replaces the body. A body that is not JSON is put back as it arrived.
+// prepareBody reads the request body, redacts what it can inspect, and
+// replaces the body with an uncompressed result. A body that the gateway
+// cannot read is refused unless the config allows it through.
 func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) error {
 	if r.Body == nil || r.Body == http.NoBody {
-		return nil
-	}
-
-	switch r.Method {
-	case http.MethodPost, http.MethodPut, http.MethodPatch:
-	default:
 		return nil
 	}
 
@@ -228,13 +236,9 @@ func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) er
 		return err
 	}
 
-	rewritten, err := redactJSON(data, session)
-	if errors.Is(err, errNotJSON) {
-		restoreBody(r, original)
+	media := mediaType(r.Header.Get("Content-Type"))
 
-		return nil
-	}
-
+	rewritten, err := gateway.inspectBody(data, media, session)
 	if err != nil {
 		return err
 	}
@@ -243,6 +247,69 @@ func (gateway *Gateway) prepareBody(r *http.Request, session *redact.Session) er
 	r.Header.Del("Content-Encoding")
 
 	return nil
+}
+
+// inspectBody redacts one decoded body by its media type.
+func (gateway *Gateway) inspectBody(data []byte, media string, session *redact.Session) ([]byte, error) {
+	if len(data) == 0 {
+		return data, nil
+	}
+
+	isJSON := isJSONMedia(media)
+	isText := strings.HasPrefix(media, "text/")
+	isForm := media == "application/x-www-form-urlencoded"
+
+	switch {
+	case isJSON || (media == "" && looksLikeJSON(data)):
+		redacted, err := redactJSON(data, session)
+		if err == nil {
+			return redacted, nil
+		}
+
+		if !errors.Is(err, errNotJSON) {
+			return nil, err
+		}
+
+		return gateway.uninspectable(data, media)
+	case isText:
+		redacted, err := session.Text(string(data))
+		if err != nil {
+			return nil, err
+		}
+
+		return []byte(redacted), nil
+	case isForm:
+		return redactForm(data, session)
+	}
+
+	return gateway.uninspectable(data, media)
+}
+
+// uninspectable forwards a body when the config allows it, and refuses it
+// otherwise.
+func (gateway *Gateway) uninspectable(data []byte, media string) ([]byte, error) {
+	if gateway.allowUninspectable {
+		return data, nil
+	}
+
+	return nil, &uninspectableError{media: media}
+}
+
+// looksLikeJSON reports whether the first non-space byte starts a JSON object
+// or array.
+func looksLikeJSON(data []byte) bool {
+	for _, character := range data {
+		switch character {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '{', '[':
+			return true
+		}
+
+		return false
+	}
+
+	return false
 }
 
 // restoreBody puts body back on the request and fixes the length.

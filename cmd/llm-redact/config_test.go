@@ -29,6 +29,10 @@ func TestDefaultConfig(t *testing.T) {
 		t.Errorf("block = %v, want [secrets]", cfg.Policy.Block)
 	}
 
+	if cfg.Uninspectable != "block" {
+		t.Errorf("uninspectable = %q, want block", cfg.Uninspectable)
+	}
+
 	policy, err := cfg.policy()
 	if err != nil {
 		t.Fatalf("policy() error = %v", err)
@@ -84,6 +88,7 @@ func TestConfigOverrides(t *testing.T) {
 
 	path := writeConfig(t, `
 listen: 127.0.0.1:9999
+uninspectable: allow
 upstreams:
   local: http://localhost:11434
 policy:
@@ -95,6 +100,10 @@ policy:
 	cfg, err := loadConfig(path)
 	if err != nil {
 		t.Fatalf("loadConfig() error = %v", err)
+	}
+
+	if cfg.Uninspectable != "allow" {
+		t.Errorf("uninspectable = %q, want allow", cfg.Uninspectable)
 	}
 
 	if cfg.Listen != "127.0.0.1:9999" {
@@ -136,6 +145,11 @@ func TestConfigErrors(t *testing.T) {
 			name: "unknown policy key",
 			body: "policy:\n  mystery: true\n",
 			want: "mystery",
+		},
+		{
+			name: "unknown uninspectable",
+			body: "uninspectable: maybe\n",
+			want: "maybe",
 		},
 		{
 			name: "unknown kind",

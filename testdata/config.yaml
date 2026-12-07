@@ -26,6 +26,10 @@ upstreams:
   ollama: http://localhost:11434
   opencode: https://opencode.ai/inference/go/openai
 
+# What to do with a body that is not text, JSON or a form. Block refuses it
+# with 415, because the gateway cannot inspect it. Allow forwards it.
+uninspectable: block
+
 policy:
   # mask, block, allow or audit. Mask is the default for every kind.
   default: mask
