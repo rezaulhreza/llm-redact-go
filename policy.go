@@ -8,13 +8,13 @@ import (
 // Action says what a Policy does with one kind of value.
 type Action int
 
-// The actions a Policy can take. The zero value reports nothing and changes
-// nothing.
+// The actions a Policy can take. The zero value is Mask, so an unconfigured
+// policy redacts rather than passes text through.
 const (
-	// Allow leaves values of the kind in the text and reports nothing.
-	Allow Action = iota
 	// Mask replaces values of the kind with a label.
-	Mask
+	Mask Action = iota
+	// Allow leaves values of the kind in the text and reports nothing.
+	Allow
 	// Block stops the call with a *BlockedError.
 	Block
 	// Audit reports values of the kind and leaves the text unchanged.
@@ -51,7 +51,7 @@ type Policy struct {
 
 // NewPolicy returns a policy that masks every kind.
 func NewPolicy() *Policy {
-	return &Policy{actions: map[Kind]Action{}}
+	return &Policy{}
 }
 
 // Mask replaces values of the kinds with labels. It is the default.
@@ -90,8 +90,13 @@ func (policy *Policy) Session() *Session {
 	return newSession(policy.copy())
 }
 
-// set records one action for each kind.
+// set records one action for each kind. The map is created on the first
+// change, so a zero Policy is ready to use.
 func (policy *Policy) set(action Action, kinds []Kind) *Policy {
+	if policy.actions == nil {
+		policy.actions = map[Kind]Action{}
+	}
+
 	for _, kind := range kinds {
 		policy.actions[kind] = action
 	}

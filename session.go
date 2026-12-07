@@ -55,6 +55,11 @@ func (session *Session) Turns(turns []string) ([]string, error) {
 	session.mu.Lock()
 	defer session.mu.Unlock()
 
+	// A zero Session uses the default policy, which masks every kind.
+	if session.policy == nil {
+		session.policy = NewPolicy()
+	}
+
 	st := newScan(session.policy, turns, copyLabels(session.labels), maps.Clone(session.originals))
 	st.run()
 

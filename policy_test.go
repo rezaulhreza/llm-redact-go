@@ -128,3 +128,55 @@ func TestKindsReturnsACopy(t *testing.T) {
 		t.Error("Kinds shared its slice with the caller")
 	}
 }
+
+// TestZeroPolicy checks that an unconfigured Policy is ready to use, as a Go
+// zero value should be.
+func TestZeroPolicy(t *testing.T) {
+	t.Parallel()
+
+	var policy Policy
+
+	if got := Action(0); got != Mask {
+		t.Errorf("the zero Action is %v, want Mask", got)
+	}
+
+	if got := policy.ActionFor(Email); got != Mask {
+		t.Errorf("ActionFor(%s) on a zero Policy = %v, want Mask", Email, got)
+	}
+
+	policy.Block(Phone)
+
+	if got := policy.ActionFor(Phone); got != Block {
+		t.Errorf("ActionFor(%s) after Block = %v, want Block", Phone, got)
+	}
+
+	got, err := policy.Session().Text("Mail sam@example.com and call on the mobile.")
+	if err != nil {
+		t.Fatalf("Text returned %v", err)
+	}
+
+	if want := "Mail [EMAIL_1] and call on the mobile."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestZeroSession checks that an unconfigured Session uses the default
+// policy.
+func TestZeroSession(t *testing.T) {
+	t.Parallel()
+
+	var session Session
+
+	got, err := session.Text("Mail sam@example.com.")
+	if err != nil {
+		t.Fatalf("Text returned %v", err)
+	}
+
+	if want := "Mail [EMAIL_1]."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	if restored := session.Restore("Send it to [EMAIL_1]."); restored != "Send it to sam@example.com." {
+		t.Errorf("Restore returned %q", restored)
+	}
+}
