@@ -15,6 +15,7 @@ const (
 	fieldDelta        = "delta"
 	fieldFinishReason = "finish_reason"
 	fieldIndex        = "index"
+	fieldType         = "type"
 )
 
 // deltaShape names the event a held-back fragment belongs to, so it can be
@@ -224,7 +225,7 @@ func (stream *streamReader) innerJSONNodes(root *jsonNode) map[*jsonNode]bool {
 		return nil
 	}
 
-	eventType, _ := nodeString(root, "type")
+	eventType, _ := nodeString(root, fieldType)
 	if eventType != "response.function_call_arguments.delta" {
 		return nil
 	}

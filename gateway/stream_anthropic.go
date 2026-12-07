@@ -4,7 +4,7 @@ import "strconv"
 
 // anthropicEvent restores one Anthropic Messages event.
 func (stream *streamReader) anthropicEvent(root *jsonNode, ending string) []string {
-	eventType, _ := nodeString(root, "type")
+	eventType, _ := nodeString(root, fieldType)
 
 	switch eventType {
 	case "content_block_delta":
@@ -31,7 +31,7 @@ func (stream *streamReader) anthropicDelta(root *jsonNode) {
 		return
 	}
 
-	deltaType, _ := nodeString(delta, "type")
+	deltaType, _ := nodeString(delta, fieldType)
 
 	var (
 		key   string

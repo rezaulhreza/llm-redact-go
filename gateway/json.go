@@ -294,7 +294,67 @@ func appendJSONEscaped(dst []byte, text string) []byte {
 	return append(dst, text[start:]...)
 }
 
-// skipKey reports whether values under a key must stay exactly as they
+// requestContext is where a request value sits. The rules for a request are
+// narrower than for a reply, because an app can put an address in a user id
+// or a tool name, and only opaque payloads must stay untouched.
+type requestContext struct {
+	key            string
+	objectType     string
+	inSource       bool
+	inCacheControl bool
+}
+
+// skipRequestString reports whether a request value must stay exactly as it
+// arrived. Changing a signature or an opaque payload breaks the API.
+func skipRequestString(ctx requestContext, value string) bool {
+	if ctx.inCacheControl {
+		return true
+	}
+
+	switch ctx.key {
+	case "signature", "encrypted_content", "model", "role", fieldType:
+		return true
+	case "data":
+		return ctx.inSource || ctx.objectType == "base64" || ctx.objectType == "redacted_thinking"
+	}
+
+	return strings.HasPrefix(value, "data:")
+}
+
+// walkRequest calls visit for every request string that may hold data, in
+// document order. The context says where the value sits, so an opaque payload
+// is left alone and a user id is not.
+func walkRequest(node *jsonNode, ctx requestContext, visit func(node *jsonNode)) {
+	switch node.kind {
+	case jsonString:
+		if !skipRequestString(ctx, node.text) {
+			visit(node)
+		}
+	case jsonNull, jsonBool, jsonNumber:
+	case jsonArray:
+		for _, item := range node.items {
+			walkRequest(item, ctx, visit)
+		}
+	case jsonObject:
+		objectType := ctx.objectType
+
+		if kind := memberOf(node, fieldType); kind != nil && kind.kind == jsonString {
+			objectType = kind.text
+		}
+
+		for _, member := range node.members {
+			child := ctx
+			child.key = member.key
+			child.objectType = objectType
+			child.inSource = ctx.inSource || member.key == "source"
+			child.inCacheControl = ctx.inCacheControl || member.key == "cache_control"
+
+			walkRequest(member.value, child, visit)
+		}
+	}
+}
+
+// skipKey reports whether reply values under a key must stay exactly as they
 // arrived. Changing any of these breaks the API, because the value names
 // something rather than saying something.
 func skipKey(key, value string) bool {
@@ -307,7 +367,7 @@ func skipKey(key, value string) bool {
 	}
 
 	switch key {
-	case "model", "role", "type", "id", "signature", "data", "encrypted_content", "media_type", "cache_control", "name":
+	case "model", "role", fieldType, "id", "signature", "data", "encrypted_content", "media_type", "cache_control", "name":
 		return true
 	case "url":
 		return strings.HasPrefix(value, "data:")
@@ -371,7 +431,7 @@ func redactJSON(body []byte, session *redact.Session) ([]byte, error) {
 	nodes := make([]*jsonNode, 0, 16)
 	values := make([]string, 0, 16)
 
-	walk(root, "", func(node *jsonNode, _ string) {
+	walkRequest(root, requestContext{}, func(node *jsonNode) {
 		nodes = append(nodes, node)
 		values = append(values, node.text)
 	})

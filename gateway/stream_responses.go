@@ -4,7 +4,7 @@ import "strconv"
 
 // responsesEvent restores one Responses event.
 func (stream *streamReader) responsesEvent(root *jsonNode, ending string) []string {
-	eventType, _ := nodeString(root, "type")
+	eventType, _ := nodeString(root, fieldType)
 
 	switch eventType {
 	case "response.output_text.delta":
@@ -123,7 +123,7 @@ func responseHeldEvents(state *restorerState, held, ending string) []string {
 	switch state.shape {
 	case shapeText:
 		event := objectNode(
-			jsonMember{key: "type", value: stringNode("response.output_text.delta")},
+			jsonMember{key: fieldType, value: stringNode("response.output_text.delta")},
 		)
 
 		if state.itemID != "" {
@@ -140,7 +140,7 @@ func responseHeldEvents(state *restorerState, held, ending string) []string {
 		return []string{responseEvent("response.output_text.delta", event, ending)}
 	case shapeArguments:
 		event := objectNode(
-			jsonMember{key: "type", value: stringNode("response.function_call_arguments.delta")},
+			jsonMember{key: fieldType, value: stringNode("response.function_call_arguments.delta")},
 		)
 
 		if state.itemID != "" {

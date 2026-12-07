@@ -27,9 +27,9 @@ func TestRedactJSON(t *testing.T) {
 			want: `{"z":1.50,"a":1e10,"m":-0.0,"messages":[{"content":"[EMAIL_1]"}]}`,
 		},
 		{
-			name: "leaves skipped keys alone",
-			body: `{"id":"user@example.com","model":"user@example.com","role":"user@example.com","type":"user@example.com","signature":"user@example.com","data":"user@example.com","encrypted_content":"user@example.com","media_type":"user@example.com","cache_control":{"user@example.com":true},"name":"user@example.com","item_id":"user@example.com","url":"[EMAIL_1]"}`,
-			want: `{"id":"user@example.com","model":"user@example.com","role":"user@example.com","type":"user@example.com","signature":"user@example.com","data":"user@example.com","encrypted_content":"user@example.com","media_type":"user@example.com","cache_control":{"user@example.com":true},"name":"user@example.com","item_id":"user@example.com","url":"[EMAIL_1]"}`,
+			name: "leaves request skip keys alone",
+			body: `{"id":"user@example.com","model":"user@example.com","role":"user@example.com","type":"user@example.com","signature":"user@example.com","data":"user@example.com","encrypted_content":"user@example.com","media_type":"user@example.com","cache_control":{"user@example.com":true},"name":"user@example.com","item_id":"user@example.com","url":"user@example.com"}`,
+			want: `{"id":"[EMAIL_1]","model":"user@example.com","role":"user@example.com","type":"user@example.com","signature":"user@example.com","data":"[EMAIL_1]","encrypted_content":"user@example.com","media_type":"[EMAIL_1]","cache_control":{"user@example.com":true},"name":"[EMAIL_1]","item_id":"[EMAIL_1]","url":"[EMAIL_1]"}`,
 		},
 		{
 			name: "leaves a data URL alone",
@@ -284,5 +284,66 @@ func TestRestoreJSONUnchangedIsByteIdentical(t *testing.T) {
 	body := []byte(`{ "text" : "caf\u00e9" }`)
 	if got := string(restoreJSON(body, redact.NewPolicy().Session())); got != string(body) {
 		t.Errorf("restoreJSON() = %q, want the original bytes %q", got, body)
+	}
+}
+
+func TestRedactJSONRequestSkipRules(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "metadata user id",
+			body: `{"metadata":{"user_id":"sam@example.com"}}`,
+			want: `{"metadata":{"user_id":"[EMAIL_1]"}}`,
+		},
+		{
+			name: "top level data",
+			body: `{"data":"my email is sam@example.com"}`,
+			want: `{"data":"my email is [EMAIL_1]"}`,
+		},
+		{
+			name: "base64 payload",
+			body: `{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"c2FtQGV4YW1wbGUuY29t"}}]}`,
+			want: `{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"c2FtQGV4YW1wbGUuY29t"}}]}`,
+		},
+		{
+			name: "source payload",
+			body: `{"source":{"data":"sam@example.com"}}`,
+			want: `{"source":{"data":"sam@example.com"}}`,
+		},
+		{
+			name: "redacted thinking",
+			body: `{"type":"redacted_thinking","data":"sam@example.com"}`,
+			want: `{"type":"redacted_thinking","data":"sam@example.com"}`,
+		},
+		{
+			name: "data url",
+			body: `{"url":"data:text/plain,sam@example.com"}`,
+			want: `{"url":"data:text/plain,sam@example.com"}`,
+		},
+		{
+			name: "name and user",
+			body: `{"name":"sam@example.com","user":"sam@example.com","request_id":"sam@example.com"}`,
+			want: `{"name":"[EMAIL_1]","user":"[EMAIL_1]","request_id":"[EMAIL_1]"}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := redactJSON([]byte(test.body), redact.NewPolicy().Session())
+			if err != nil {
+				t.Fatalf("redactJSON() error = %v", err)
+			}
+
+			if string(got) != test.want {
+				t.Errorf("redactJSON() = %s, want %s", got, test.want)
+			}
+		})
 	}
 }
