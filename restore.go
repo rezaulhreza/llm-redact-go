@@ -120,3 +120,75 @@ func isLabelCharacter(character byte) bool {
 
 	return isUpper || isDigit || character == '_'
 }
+
+// StreamRestorer restores labels in a reply that arrives in pieces, such as
+// one from a streaming language-model API.
+//
+// A label can be split across two pieces. Write therefore holds back a
+// trailing fragment that could still become a label, and returns it with a
+// later write or on Flush. The fragment starts at the last '[' and is held
+// only while it is shorter than the longest label and holds no character that
+// a label cannot hold. A newly written label is complete as soon as its ']'
+// arrives, so a stream that ends with a label needs no special care beyond
+// Flush.
+//
+// Use one StreamRestorer for one stream, from one goroutine, and call Flush
+// when the stream ends.
+type StreamRestorer struct {
+	session *Session
+	pending string
+}
+
+// Restorer returns a StreamRestorer for this session.
+func (session *Session) Restorer() *StreamRestorer {
+	return &StreamRestorer{session: session}
+}
+
+// Write adds the next piece of the reply and returns the text that is safe to
+// pass on. It returns "" while the piece could still be the start of a label,
+// and when the piece ends inside one.
+func (restorer *StreamRestorer) Write(piece string) string {
+	head, tail := splitLabelPrefix(restorer.pending + piece)
+	restorer.pending = tail
+
+	return restorer.session.Restore(head)
+}
+
+// Flush returns what is left and clears the buffer. Call it once the stream
+// has ended, and then discard the restorer.
+func (restorer *StreamRestorer) Flush() string {
+	pending := restorer.pending
+	restorer.pending = ""
+
+	return restorer.session.Restore(pending)
+}
+
+// splitLabelPrefix splits text before a trailing fragment that could still
+// become a label. Everything before that fragment is complete, apart from a
+// whole label inside it, which Restore handles.
+func splitLabelPrefix(text string) (string, string) {
+	start := strings.LastIndexByte(text, '[')
+	if start < 0 {
+		return text, ""
+	}
+
+	tail := text[start:]
+	if len(tail) > longestLabel || !isLabelPrefix(tail[1:]) {
+		return text, ""
+	}
+
+	return text[:start], tail
+}
+
+// isLabelPrefix reports whether every byte of text can appear inside a label
+// after the opening bracket. A ']' ends the label, so it is not one of them,
+// and a fragment that holds one is complete.
+func isLabelPrefix(text string) bool {
+	for index := range len(text) {
+		if !isLabelCharacter(text[index]) {
+			return false
+		}
+	}
+
+	return true
+}
