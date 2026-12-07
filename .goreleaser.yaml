@@ -30,7 +30,7 @@ archives:
       - LICENSE
       - CHANGELOG.md
 
-checksums:
+checksum:
   name_template: checksums.txt
 
 changelog:
