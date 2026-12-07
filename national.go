@@ -103,7 +103,7 @@ var nationalRules = []idRule{
 	{
 		kind:      UKNationalInsurance,
 		pattern:   regexp.MustCompile(`(?i)\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[A-D]\b`),
-		normalise: compactUpper,
+		normalise: compactSpace,
 		valid:     ukNationalInsuranceValid,
 	},
 	// A German tax identification number, eleven digits with an ISO 7064
@@ -662,11 +662,15 @@ func matchesMod97(number int64, check int) bool {
 	return remainder == check
 }
 
-// compactID removes the separators people write inside an identifier and
-// puts it in capitals, so two ways of writing one value share a label.
+// compactID removes the separators that people write inside an identifier
+// and puts it in capitals.
 func compactID(value string) string {
-	replacer := strings.NewReplacer(" ", "", "-", "", ".", "")
-	return strings.ToUpper(replacer.Replace(value))
+	return compact(value, idSeparator)
+}
+
+// compactSpace removes spaces and puts a value in capitals.
+func compactSpace(value string) string {
+	return compact(value, spaceSeparator)
 }
 
 // australiaTFNValid reports whether digits is an Australian tax file number.

@@ -6,11 +6,27 @@ import (
 	"strings"
 )
 
-// compactUpper removes spaces and puts a value in capitals, so two ways of
-// writing one value share a label.
-func compactUpper(value string) string {
-	return strings.ToUpper(strings.ReplaceAll(value, " ", ""))
+// compact removes the characters in cut and puts value in capitals, so two
+// ways of writing one value share a label.
+func compact(value, cut string) string {
+	if cut != "" {
+		value = strings.Map(func(character rune) rune {
+			if strings.ContainsRune(cut, character) {
+				return -1
+			}
+
+			return character
+		}, value)
+	}
+
+	return strings.ToUpper(value)
 }
+
+// The separators that people write inside an identifier.
+const (
+	spaceSeparator = " "
+	idSeparator    = " -."
+)
 
 var (
 	typedEmail  = regexp.MustCompile(`[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}`)
@@ -57,7 +73,7 @@ func validIBAN(candidate string) (string, int, bool) {
 	for end := len(candidate); end >= 15; end-- {
 		trimmed := strings.TrimRight(candidate[:end], " ")
 
-		compact := compactUpper(trimmed)
+		compact := compact(trimmed, spaceSeparator)
 		if len(compact) >= 15 && len(compact) <= 34 && passesIBANChecksum(compact) {
 			return compact, len(trimmed), true
 		}
@@ -122,7 +138,7 @@ func (st *scan) postcodes() {
 	for turn := range st.turns {
 		text := st.masked(turn)
 		for _, match := range ukPostcode.FindAllStringIndex(text, -1) {
-			st.claim(turn, match[0], match[1], Postcode, compactUpper(text[match[0]:match[1]]))
+			st.claim(turn, match[0], match[1], Postcode, compact(text[match[0]:match[1]], spaceSeparator))
 		}
 	}
 }
