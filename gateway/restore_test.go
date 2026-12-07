@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	redact "github.com/rezaulhreza/llm-redact-go"
@@ -172,5 +174,90 @@ func TestGatewayRestoresToolArguments(t *testing.T) {
 
 	if call.Key != privateKey {
 		t.Errorf("key = %q, want the private key", call.Key)
+	}
+}
+
+func TestGatewaySniffsReplyType(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		contentType string
+		hijack      bool
+		body        string
+		want        string
+		path        string
+	}{
+		{
+			name:        "unparsable json",
+			contentType: "not a media type",
+			body:        `{"text":"[EMAIL_1]"}`,
+			want:        `{"text":"user@example.com"}`,
+			path:        "/anthropic/v1/messages",
+		},
+		{
+			name:   "missing json",
+			hijack: true,
+			body:   `{"text":"[EMAIL_1]"}`,
+			want:   `{"text":"user@example.com"}`,
+			path:   "/anthropic/v1/messages",
+		},
+		{
+			name:        "unparsable stream",
+			contentType: "not a media type",
+			body:        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"[EMAIL_1]\"}}\n\n",
+			want:        "user@example.com",
+			path:        "/anthropic/v1/messages",
+		},
+		{
+			name:   "missing stream",
+			hijack: true,
+			body:   "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"[EMAIL_1]\"}}\n\n",
+			want:   "user@example.com",
+			path:   "/anthropic/v1/messages",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+				if test.hijack {
+					hijacker, ok := w.(http.Hijacker)
+					if !ok {
+						t.Error("the upstream writer cannot be hijacked")
+
+						return
+					}
+
+					connection, buffer, err := hijacker.Hijack()
+					if err != nil {
+						t.Errorf("Hijack() error = %v", err)
+
+						return
+					}
+
+					_, _ = fmt.Fprintf(buffer, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(test.body), test.body)
+					_ = buffer.Flush()
+					_ = connection.Close()
+
+					return
+				}
+
+				w.Header().Set("Content-Type", test.contentType)
+				_, _ = w.Write([]byte(test.body))
+			})
+			gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+			response, body := post(t, gateway.Client(), gateway.URL+test.path, "application/json", []byte(`{"content":"user@example.com"}`))
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d, want 200", response.StatusCode)
+			}
+
+			if !strings.Contains(string(body), test.want) {
+				t.Errorf("body = %q, want it to contain %q", body, test.want)
+			}
+		})
 	}
 }

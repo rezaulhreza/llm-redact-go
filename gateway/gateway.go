@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -403,6 +404,9 @@ func (gateway *Gateway) modifyResponse(response *http.Response) error {
 	}
 
 	media := mediaType(response.Header.Get("Content-Type"))
+	if media == "" {
+		media = sniffReply(response)
+	}
 
 	switch {
 	case media == "text/event-stream":
@@ -412,6 +416,46 @@ func (gateway *Gateway) modifyResponse(response *http.Response) error {
 	}
 
 	return nil
+}
+
+// sniffReply finds the type of a reply that has no usable Content-Type. It
+// peeks at the first non-space byte, so no body is consumed.
+func sniffReply(response *http.Response) string {
+	reader := bufio.NewReader(response.Body)
+	response.Body = &bodyReader{Reader: reader, Closer: response.Body}
+
+	offset := 0
+
+	for offset < 64 {
+		sample, _ := reader.Peek(offset + 1)
+		if offset >= len(sample) {
+			return ""
+		}
+
+		character := sample[offset]
+		if character == ' ' || character == '\t' || character == '\r' || character == '\n' {
+			offset++
+
+			continue
+		}
+
+		switch character {
+		case '{', '[':
+			return "application/json"
+		case 'd', 'e':
+			start, _ := reader.Peek(offset + 6)
+			if offset+6 <= len(start) {
+				prefix := string(start[offset : offset+6])
+				if strings.HasPrefix(prefix, "data:") || strings.HasPrefix(prefix, "event:") {
+					return "text/event-stream"
+				}
+			}
+		}
+
+		return ""
+	}
+
+	return ""
 }
 
 // restoreResponse applies Session.Restore to a buffered JSON reply.
