@@ -193,12 +193,12 @@ func (stream *streamReader) transformDataLine(line string) (before, after []stri
 
 	walk(root, "", func(node *jsonNode, key string) {
 		if inner[node] || isInnerJSONKey(key) {
-			node.text = restoreInnerJSON(stream.session, node.text)
+			node.setText(restoreInnerJSON(stream.session, node.text))
 
 			return
 		}
 
-		node.text = stream.session.Restore(node.text)
+		node.setText(stream.session.Restore(node.text))
 	})
 
 	switch stream.format {

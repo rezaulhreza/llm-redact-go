@@ -214,3 +214,75 @@ func TestParseJSONDepthLimit(t *testing.T) {
 		t.Errorf("parseJSON() error = %v, want errNotJSON", err)
 	}
 }
+
+func TestRedactJSONKeepsSkippedBytes(t *testing.T) {
+	t.Parallel()
+
+	body := `{"signature":"a\/b\u00e9\ud83d\ude00","content":"user@example.com"}`
+	want := `{"signature":"a\/b\u00e9\ud83d\ude00","content":"[EMAIL_1]"}`
+
+	got, err := redactJSON([]byte(body), redact.NewPolicy().Session())
+	if err != nil {
+		t.Fatalf("redactJSON() error = %v", err)
+	}
+
+	if string(got) != want {
+		t.Errorf("redactJSON() = %s, want the signature bytes unchanged", got)
+	}
+}
+
+func TestRedactJSONUnchangedIsByteIdentical(t *testing.T) {
+	t.Parallel()
+
+	body := []byte("{ \"text\" : \"caf\\u00e9\\/x\", \"number\": 1.50 }")
+
+	got, err := redactJSON(body, redact.NewPolicy().Session())
+	if err != nil {
+		t.Fatalf("redactJSON() error = %v", err)
+	}
+
+	if string(got) != string(body) {
+		t.Errorf("redactJSON() = %q, want the original bytes %q", got, body)
+	}
+}
+
+func TestRedactJSONReencodesChangedStrings(t *testing.T) {
+	t.Parallel()
+
+	body := `{"text":"caf\u00e9 \ud83d\ude00 a\/b user@example.com"}`
+	want := `{"text":"café 😀 a/b [EMAIL_1]"}`
+
+	got, err := redactJSON([]byte(body), redact.NewPolicy().Session())
+	if err != nil {
+		t.Fatalf("redactJSON() error = %v", err)
+	}
+
+	if string(got) != want {
+		t.Errorf("redactJSON() = %s, want %s", got, want)
+	}
+}
+
+func TestRestoreJSONKeepsSkippedBytes(t *testing.T) {
+	t.Parallel()
+
+	session := redact.NewPolicy().Session()
+	if _, err := redactJSON([]byte(`{"content":"user@example.com"}`), session); err != nil {
+		t.Fatalf("redactJSON() error = %v", err)
+	}
+
+	body := `{"id":"m\u00e9","signature":"a\/b\ud83d\ude00","text":"[EMAIL_1]"}`
+	want := `{"id":"m\u00e9","signature":"a\/b\ud83d\ude00","text":"user@example.com"}`
+
+	if got := string(restoreJSON([]byte(body), session)); got != want {
+		t.Errorf("restoreJSON() = %s, want %s", got, want)
+	}
+}
+
+func TestRestoreJSONUnchangedIsByteIdentical(t *testing.T) {
+	t.Parallel()
+
+	body := []byte(`{ "text" : "caf\u00e9" }`)
+	if got := string(restoreJSON(body, redact.NewPolicy().Session())); got != string(body) {
+		t.Errorf("restoreJSON() = %q, want the original bytes %q", got, body)
+	}
+}

@@ -49,6 +49,7 @@ type jsonMember struct {
 type jsonNode struct {
 	kind    jsonKind
 	text    string
+	raw     string
 	boolean bool
 	members []jsonMember
 	items   []*jsonNode
@@ -60,7 +61,7 @@ func parseJSON(body []byte) (*jsonNode, error) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 
-	node, err := decodeValue(decoder, 0)
+	node, err := decodeValue(decoder, body, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -73,26 +74,37 @@ func parseJSON(body []byte) (*jsonNode, error) {
 }
 
 // decodeValue reads the next value from the decoder.
-func decodeValue(decoder *json.Decoder, depth int) (*jsonNode, error) {
+func decodeValue(decoder *json.Decoder, source []byte, depth int) (*jsonNode, error) {
 	if depth > maxJSONDepth {
 		return nil, errNotJSON
 	}
+
+	start := decoder.InputOffset()
 
 	token, err := decoder.Token()
 	if err != nil {
 		return nil, errNotJSON
 	}
 
+	end := decoder.InputOffset()
+
 	switch value := token.(type) {
 	case json.Delim:
 		switch value {
 		case '{':
-			return decodeObject(decoder, depth+1)
+			return decodeObject(decoder, source, depth+1)
 		case '[':
-			return decodeArray(decoder, depth+1)
+			return decodeArray(decoder, source, depth+1)
 		}
 	case string:
-		return &jsonNode{kind: jsonString, text: value}, nil
+		// The offset can point at the colon or comma before the value, so the
+		// raw bytes start at the opening quote.
+		raw := source[start:end]
+		if quote := bytes.IndexByte(raw, '"'); quote >= 0 {
+			raw = raw[quote:]
+		}
+
+		return &jsonNode{kind: jsonString, text: value, raw: string(raw)}, nil
 	case json.Number:
 		return &jsonNode{kind: jsonNumber, text: value.String()}, nil
 	case bool:
@@ -105,7 +117,7 @@ func decodeValue(decoder *json.Decoder, depth int) (*jsonNode, error) {
 }
 
 // decodeObject reads the members of an object after its opening brace.
-func decodeObject(decoder *json.Decoder, depth int) (*jsonNode, error) {
+func decodeObject(decoder *json.Decoder, source []byte, depth int) (*jsonNode, error) {
 	node := &jsonNode{kind: jsonObject}
 
 	for decoder.More() {
@@ -119,7 +131,7 @@ func decodeObject(decoder *json.Decoder, depth int) (*jsonNode, error) {
 			return nil, errNotJSON
 		}
 
-		value, err := decodeValue(decoder, depth)
+		value, err := decodeValue(decoder, source, depth)
 		if err != nil {
 			return nil, err
 		}
@@ -135,11 +147,11 @@ func decodeObject(decoder *json.Decoder, depth int) (*jsonNode, error) {
 }
 
 // decodeArray reads the items of an array after its opening bracket.
-func decodeArray(decoder *json.Decoder, depth int) (*jsonNode, error) {
+func decodeArray(decoder *json.Decoder, source []byte, depth int) (*jsonNode, error) {
 	node := &jsonNode{kind: jsonArray}
 
 	for decoder.More() {
-		item, err := decodeValue(decoder, depth)
+		item, err := decodeValue(decoder, source, depth)
 		if err != nil {
 			return nil, err
 		}
@@ -155,8 +167,9 @@ func decodeArray(decoder *json.Decoder, depth int) (*jsonNode, error) {
 }
 
 // appendTo renders the node as compact JSON. Key order and number text are
-// kept, so the result differs from the source only in white space and string
-// escapes.
+// kept. A string that was not changed is emitted from the raw token bytes, so
+// a skipped value such as a signature is byte-identical. A changed string is
+// encoded as UTF-8 with only the escapes that JSON requires.
 func (node *jsonNode) appendTo(dst []byte) []byte {
 	switch node.kind {
 	case jsonNull:
@@ -166,6 +179,10 @@ func (node *jsonNode) appendTo(dst []byte) []byte {
 	case jsonNumber:
 		return append(dst, node.text...)
 	case jsonString:
+		if node.raw != "" {
+			return append(dst, node.raw...)
+		}
+
 		return appendJSONString(dst, node.text)
 	case jsonArray:
 		dst = append(dst, '[')
@@ -369,8 +386,19 @@ func redactJSON(body []byte, session *redact.Session) ([]byte, error) {
 		return nil, err
 	}
 
+	changed := false
+
 	for index, node := range nodes {
-		node.text = redacted[index]
+		if redacted[index] != node.text {
+			node.setText(redacted[index])
+
+			changed = true
+		}
+	}
+
+	// An untouched body keeps the exact bytes the client sent.
+	if !changed {
+		return body, nil
 	}
 
 	return root.appendTo(make([]byte, 0, len(body))), nil
@@ -385,15 +413,25 @@ func restoreJSON(body []byte, session *redact.Session) []byte {
 		return body
 	}
 
-	walk(root, "", func(node *jsonNode, key string) {
-		if isInnerJSONKey(key) {
-			node.text = restoreInnerJSON(session, node.text)
+	changed := false
 
-			return
+	walk(root, "", func(node *jsonNode, key string) {
+		restored := session.Restore(node.text)
+
+		if isInnerJSONKey(key) {
+			restored = restoreInnerJSON(session, node.text)
 		}
 
-		node.text = session.Restore(node.text)
+		if restored != node.text {
+			node.setText(restored)
+
+			changed = true
+		}
 	})
+
+	if !changed {
+		return body
+	}
 
 	return root.appendTo(make([]byte, 0, len(body)))
 }
@@ -438,6 +476,17 @@ func memberOf(node *jsonNode, key string) *jsonNode {
 	return nil
 }
 
+// setText replaces a string value and drops the raw bytes, so the new value
+// is encoded for this document. An unchanged value keeps the client's bytes.
+func (node *jsonNode) setText(text string) {
+	if node.text == text {
+		return
+	}
+
+	node.text = text
+	node.raw = ""
+}
+
 // setString replaces the text of a string member.
 func setString(node *jsonNode, key, text string) {
 	member := memberOf(node, key)
@@ -445,7 +494,7 @@ func setString(node *jsonNode, key, text string) {
 		return
 	}
 
-	member.text = text
+	member.setText(text)
 }
 
 // setMember replaces a member value, or adds it at the end.
