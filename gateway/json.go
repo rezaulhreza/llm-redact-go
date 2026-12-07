@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -395,4 +396,92 @@ func restoreJSON(body []byte, session *redact.Session) []byte {
 	})
 
 	return root.appendTo(make([]byte, 0, len(body)))
+}
+
+// nodeString returns a string member.
+func nodeString(node *jsonNode, key string) (string, bool) {
+	member := memberOf(node, key)
+	if member == nil || member.kind != jsonString {
+		return "", false
+	}
+
+	return member.text, true
+}
+
+// nodeInt returns an integer member.
+func nodeInt(node *jsonNode, key string) (int, bool) {
+	member := memberOf(node, key)
+	if member == nil || member.kind != jsonNumber {
+		return 0, false
+	}
+
+	value, err := strconv.Atoi(member.text)
+	if err != nil {
+		return 0, false
+	}
+
+	return value, true
+}
+
+// memberOf returns one member of an object.
+func memberOf(node *jsonNode, key string) *jsonNode {
+	if node == nil || node.kind != jsonObject {
+		return nil
+	}
+
+	for _, member := range node.members {
+		if member.key == key {
+			return member.value
+		}
+	}
+
+	return nil
+}
+
+// setString replaces the text of a string member.
+func setString(node *jsonNode, key, text string) {
+	member := memberOf(node, key)
+	if member == nil || member.kind != jsonString {
+		return
+	}
+
+	member.text = text
+}
+
+// setMember replaces a member value, or adds it at the end.
+func setMember(node *jsonNode, key string, value *jsonNode) {
+	for index := range node.members {
+		if node.members[index].key == key {
+			node.members[index].value = value
+
+			return
+		}
+	}
+
+	node.members = append(node.members, jsonMember{key: key, value: value})
+}
+
+// objectNode builds an object from named members.
+func objectNode(members ...jsonMember) *jsonNode {
+	return &jsonNode{kind: jsonObject, members: members}
+}
+
+// stringNode builds a string value.
+func stringNode(text string) *jsonNode {
+	return &jsonNode{kind: jsonString, text: text}
+}
+
+// numberNode builds a number value.
+func numberNode(number int) *jsonNode {
+	return &jsonNode{kind: jsonNumber, text: strconv.Itoa(number)}
+}
+
+// nullNode builds a null value.
+func nullNode() *jsonNode {
+	return &jsonNode{kind: jsonNull}
+}
+
+// arrayNode builds an array from values.
+func arrayNode(items ...*jsonNode) *jsonNode {
+	return &jsonNode{kind: jsonArray, items: items}
 }
