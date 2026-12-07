@@ -32,6 +32,12 @@
 // Italy, the Netherlands, Poland, Sweden, Belgium, Australia, India and
 // Brazil.
 //
+// Passport numbers are in TravelDocuments. A passport number alone is only
+// redacted near a word such as "passport" or "Reisepass", because its format
+// is the same as any other short code. A machine-readable zone from a
+// passport page is found on its own, because its check digits must all be
+// right. Identity cards with a three-line zone are not covered.
+//
 // It does not find names, street addresses, or US ZIP codes, which are too
 // short and too common to recognise without a language model.
 //

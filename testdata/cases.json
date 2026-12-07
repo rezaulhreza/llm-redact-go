@@ -852,6 +852,56 @@
     "blocked": false
   },
   {
+    "name": "passport number with a context word",
+    "input": "My passport number is AB1234567.",
+    "output": "My passport number is [PASSPORT_1].",
+    "findings": [
+      {
+        "kind": "passport",
+        "label": "[PASSPORT_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "passport number in german",
+    "input": "Reisepass C01X00T47",
+    "output": "Reisepass [PASSPORT_1]",
+    "findings": [
+      {
+        "kind": "passport",
+        "label": "[PASSPORT_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "passport number without a context word",
+    "input": "Reference AB1234567",
+    "output": "Reference AB1234567",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "passport machine-readable zone",
+    "input": "Scan of the page.\nP<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10",
+    "output": "Scan of the page.\n[PASSPORT_MRZ_1]",
+    "findings": [
+      {
+        "kind": "passport_mrz",
+        "label": "[PASSPORT_MRZ_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "passport machine-readable zone with a broken check digit",
+    "input": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
+    "output": "P\u003cUTOERIKSSON\u003c\u003cANNA\u003cMARIA\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\nL898902C37UTO7408122F1204159ZE184226B\u003c\u003c\u003c\u003c\u003c10",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "date of birth in figures",
     "input": "My date of birth is 12/03/1985",
     "output": "My date of birth is [DATE_OF_BIRTH_1]",

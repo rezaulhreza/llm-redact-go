@@ -62,6 +62,8 @@ const (
 	IndiaAadhaar          Kind = "in_aadhaar"
 	IndiaPAN              Kind = "in_pan"
 	BrazilCPF             Kind = "br_cpf"
+	Passport              Kind = "passport"
+	PassportMRZ           Kind = "passport_mrz"
 )
 
 // NationalIDs lists every national identifier that this package finds. Do
@@ -86,6 +88,13 @@ var NationalIDs = []Kind{
 	IndiaAadhaar,
 	IndiaPAN,
 	BrazilCPF,
+}
+
+// TravelDocuments lists the travel documents that this package finds. Do not
+// modify the slice.
+var TravelDocuments = []Kind{
+	Passport,
+	PassportMRZ,
 }
 
 // personalKinds lists the personal data that is not tied to one country.
@@ -156,7 +165,3 @@ func (kind Kind) label(number int) string {
 func (kind Kind) labelledIn(text string) bool {
 	return strings.Contains(text, "["+strings.ToUpper(string(kind))+"_")
 }
-
-// TravelDocuments lists the travel documents that this package finds. It is
-// empty until the passport rules are added.
-var TravelDocuments = []Kind{}
