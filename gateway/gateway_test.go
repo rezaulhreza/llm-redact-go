@@ -980,3 +980,55 @@ func TestRewriteRequestWithoutState(t *testing.T) {
 		t.Errorf("out URL = %s, want an empty URL so the transport fails", proxyRequest.Out.URL)
 	}
 }
+
+func TestHandleUpstreamErrorShape(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		format     wireFormat
+		wantType   string
+		wantStatus int
+	}{
+		{name: "anthropic", format: formatAnthropic, wantType: "api_error", wantStatus: http.StatusBadGateway},
+		{name: "openai", format: formatChat, wantType: "server_error", wantStatus: http.StatusBadGateway},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			proxy, err := New(Config{
+				Upstreams: map[string]string{"a": "https://example.com"},
+				Policy:    redact.NewPolicy(),
+			})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+
+			request := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/a/v1/messages", nil)
+			request = request.WithContext(context.WithValue(request.Context(), stateKey{}, &requestState{format: test.format}))
+
+			recorder := httptest.NewRecorder()
+			proxy.handleUpstreamError(recorder, request, io.ErrUnexpectedEOF)
+
+			if recorder.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d", recorder.Code, test.wantStatus)
+			}
+
+			var body struct {
+				Error struct {
+					Type string `json:"type"`
+				} `json:"error"`
+			}
+
+			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+				t.Fatalf("Unmarshal() error = %v, body = %s", err, recorder.Body.String())
+			}
+
+			if body.Error.Type != test.wantType {
+				t.Errorf("error type = %q, want %q", body.Error.Type, test.wantType)
+			}
+		})
+	}
+}

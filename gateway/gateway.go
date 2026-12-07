@@ -601,17 +601,28 @@ func writeGatewayError(w http.ResponseWriter, status int, message, code string, 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 
+	// A server error tells the client to retry. A client error does not.
+	errorType := "invalid_request_error"
+
+	if status >= http.StatusInternalServerError {
+		if format == formatAnthropic {
+			errorType = "api_error"
+		} else {
+			errorType = "server_error"
+		}
+	}
+
 	// Both shapes hold only strings, so the marshal cannot fail.
 	var body []byte
 
 	if format == formatAnthropic {
 		body, _ = json.Marshal(providerError{
 			Type:  "error",
-			Error: providerDetail{Type: "invalid_request_error", Message: message},
+			Error: providerDetail{Type: errorType, Message: message},
 		})
 	} else {
 		body, _ = json.Marshal(gatewayError{
-			Error: gatewayDetail{Message: message, Type: "invalid_request_error", Code: code},
+			Error: gatewayDetail{Message: message, Type: errorType, Code: code},
 		})
 	}
 
