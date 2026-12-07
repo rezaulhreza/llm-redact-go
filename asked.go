@@ -180,11 +180,10 @@ func (st *scan) askedInTurn(asked request, turn int) {
 	for _, question := range asked.question.FindAllStringIndex(text, -1) {
 		after := question[1]
 		region := slice(text, after, after+requestWindow)
-		// Text that already holds a label of this kind is not looked at
-		// again, so redacting text twice changes nothing the second time. The
-		// check reads the text as it came in, because redacted text holds a
-		// mask character where the value was.
-		if asked.kind.labelledIn(slice(st.turns[turn].text, after, after+requestWindow)) {
+		// A label that this session wrote means the value is already
+		// redacted, so the answer is not looked at again. A label the user
+		// typed does not count, because the session does not know its value.
+		if st.wroteLabelIn(asked.kind, slice(st.turns[turn].text, after, after+requestWindow)) {
 			continue
 		}
 
@@ -204,7 +203,7 @@ func (st *scan) answerInNextTurn(asked request, turn int) {
 	}
 
 	next := slice(st.masked(turn+1), 0, answerWindow)
-	if asked.kind.labelledIn(slice(st.turns[turn+1].text, 0, answerWindow)) {
+	if st.wroteLabelIn(asked.kind, slice(st.turns[turn+1].text, 0, answerWindow)) {
 		return
 	}
 

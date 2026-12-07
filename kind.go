@@ -159,9 +159,3 @@ func (kind Kind) String() string {
 func (kind Kind) label(number int) string {
 	return "[" + strings.ToUpper(string(kind)) + "_" + strconv.Itoa(number) + "]"
 }
-
-// labelledIn reports whether text already holds a label of this kind, which
-// means the text was redacted before.
-func (kind Kind) labelledIn(text string) bool {
-	return strings.Contains(text, "["+strings.ToUpper(string(kind))+"_")
-}

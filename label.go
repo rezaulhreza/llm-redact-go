@@ -12,6 +12,16 @@ var labelPattern = func() string {
 	return `\[(?:` + strings.Join(names, "|") + `)_([0-9]+)\]`
 }()
 
+// labelKind returns the kind part of a label, such as "email" for "[EMAIL_1]".
+func labelKind(label string) string {
+	end := strings.LastIndexByte(label, '_')
+	if end < 2 {
+		return ""
+	}
+
+	return strings.ToLower(label[1:end])
+}
+
 // LabelPattern returns a regular expression that matches every label this
 // package writes, such as [EMAIL_1] or [CARD_NUMBER_2]. The first group holds
 // the number.

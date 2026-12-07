@@ -897,7 +897,7 @@
   {
     "name": "passport machine-readable zone with a broken check digit",
     "input": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
-    "output": "P\u003cUTOERIKSSON\u003c\u003cANNA\u003cMARIA\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\u003c\nL898902C37UTO7408122F1204159ZE184226B\u003c\u003c\u003c\u003c\u003c10",
+    "output": "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C37UTO7408122F1204159ZE184226B<<<<<10",
     "findings": [],
     "blocked": false
   },
@@ -1062,6 +1062,18 @@
     "name": "security code in the same turn",
     "input": "CVV 123",
     "output": "CVV [CARD_SECURITY_CODE_1]",
+    "findings": [
+      {
+        "kind": "card_security_code",
+        "label": "[CARD_SECURITY_CODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "a typed label does not stop the answer",
+    "input": "What is the security code? Reply like [CARD_SECURITY_CODE_9]. Mine is 123.",
+    "output": "What is the security code? Reply like [CARD_SECURITY_CODE_9]. Mine is [CARD_SECURITY_CODE_1].",
     "findings": [
       {
         "kind": "card_security_code",

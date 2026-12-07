@@ -277,6 +277,40 @@ func (st *scan) place(turn, start, end int, kind Kind, action Action, label stri
 	}
 }
 
+// wroteLabelIn reports whether text holds a label of this kind that this
+// session wrote. A label the user typed does not count, because the session
+// does not know which value it stands for.
+func (st *scan) wroteLabelIn(kind Kind, text string) bool {
+	wanted := kind.String()
+
+	for index := 0; index < len(text); {
+		at := strings.IndexByte(text[index:], '[')
+		if at < 0 {
+			return false
+		}
+
+		at += index
+
+		length := labelLength(text[at:])
+		if length > 0 {
+			label := text[at : at+length]
+			if labelKind(label) == wanted {
+				if _, known := st.originals[label]; known {
+					return true
+				}
+			}
+
+			index = at + length
+
+			continue
+		}
+
+		index = at + 1
+	}
+
+	return false
+}
+
 // remember keeps the text that Restore puts back for a label.
 func (st *scan) remember(label, value string) {
 	if _, seen := st.originals[label]; !seen {

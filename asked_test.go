@@ -58,23 +58,44 @@ func TestNumbersAreKeptWithoutAQuestion(t *testing.T) {
 	}
 }
 
-// TestAKindIsNotLabelledTwice checks that the answer is not redacted again
-// when the question is repeated for a value that already has a label.
+// TestAKindIsNotLabelledTwice checks that a second pass over text that this
+// session already redacted changes nothing.
 func TestAKindIsNotLabelledTwice(t *testing.T) {
 	t.Parallel()
 
 	session := NewPolicy().Session()
 
-	got, err := session.Turns([]string{
-		"What is the security code? [CARD_SECURITY_CODE_1]",
-		"123",
-	})
+	first, err := session.Turns([]string{"What is the security code?", "123"})
 	if err != nil {
 		t.Fatalf("Turns returned %v", err)
 	}
 
-	want := []string{"What is the security code? [CARD_SECURITY_CODE_1]", "123"}
-	if !slices.Equal(got, want) {
+	second, err := session.Turns(first)
+	if err != nil {
+		t.Fatalf("Turns returned %v", err)
+	}
+
+	if !slices.Equal(first, second) {
+		t.Fatalf("first pass %q, second pass %q", first, second)
+	}
+}
+
+// TestATypedLabelDoesNotHideTheAnswer checks that a label the user typed does
+// not stop the real answer from being redacted.
+func TestATypedLabelDoesNotHideTheAnswer(t *testing.T) {
+	t.Parallel()
+
+	const input = "What is the security code? Reply like [CARD_SECURITY_CODE_9]. Mine is 123."
+
+	session := NewPolicy().Session()
+
+	got, err := session.Text(input)
+	if err != nil {
+		t.Fatalf("Text returned %v", err)
+	}
+
+	want := "What is the security code? Reply like [CARD_SECURITY_CODE_9]. Mine is [CARD_SECURITY_CODE_1]."
+	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
