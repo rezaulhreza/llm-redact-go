@@ -102,16 +102,17 @@ env_key = "OPENAI_API_KEY"
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "provider": {
+  "providers": {
     "anthropic": {
-      "options": { "baseURL": "http://127.0.0.1:8787/anthropic/v1" }
+      "settings": { "baseURL": "http://127.0.0.1:8787/anthropic/v1" }
     }
   }
 }
 ```
 
-For an OpenAI-compatible provider, use `http://127.0.0.1:8787/openai/v1` as the
-base URL.
+For an OpenAI-compatible provider, set `settings.baseURL` to
+`http://127.0.0.1:8787/openai/v1`. OpenCode 1.x uses `provider` and `options`
+in place of `providers` and `settings`.
 
 ### Any OpenAI-compatible SDK
 
