@@ -448,3 +448,25 @@ func TestSouthernIdentifiersAreRemoved(t *testing.T) {
 		}
 	}
 }
+
+// TestContainsNationalIdentifier checks the last check before text leaves the
+// process for a kind that needs a context word.
+func TestContainsNationalIdentifier(t *testing.T) {
+	t.Parallel()
+
+	if !Contains("My SSN is 123-45-6789.", USSocialSecurity) {
+		t.Error("a social security number was not found")
+	}
+
+	if Contains("Reference 123456789.", USSocialSecurity) {
+		t.Error("a bare reference was taken for a social security number")
+	}
+
+	if !Contains("Steuer-ID 65929970489", GermanyTaxID) {
+		t.Error("a German tax id was not found")
+	}
+
+	if Contains("Steuer-ID 65929970489", USSocialSecurity) {
+		t.Error("a German tax id was taken for a social security number")
+	}
+}
