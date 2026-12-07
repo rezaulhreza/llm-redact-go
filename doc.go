@@ -17,13 +17,21 @@
 // of birth look like any other number, so they are removed only when the text
 // asks for them.
 //
-// The package finds card numbers, security codes, expiry dates, IBANs, sort
-// codes, account numbers, National Insurance numbers, dates of birth, email
-// addresses, phone numbers and UK postcodes. It finds the credential formats
-// listed in Secrets, such as cloud keys, API tokens and private keys, and the
-// values assigned to names such as "password" and "api_key". It does not find
-// names, street addresses, or US ZIP codes, which are too short and too common
-// to recognise without a language model.
+// # What is covered
+//
+// The package finds card numbers, card security codes, card expiry dates,
+// IBANs, sort codes and account numbers, email addresses, phone numbers and
+// UK postcodes. It finds the credential formats listed in Secrets, such as
+// cloud keys, API tokens and private keys, and the values assigned to names
+// such as "password" and "api_key".
+//
+// The national identifiers in NationalIDs are covered. A number is redacted
+// only when its check digit is right, and a number without a check digit also
+// needs a context word such as "SSN" or "tax file number" near it. The kinds
+// cover the United States and Canada.
+//
+// It does not find names, street addresses, or US ZIP codes, which are too
+// short and too common to recognise without a language model.
 //
 // # Memory
 //

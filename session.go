@@ -135,6 +135,7 @@ func (st *scan) run() {
 	st.emails()
 	st.ibans()
 	st.cardNumbers()
+	st.nationalIDs()
 	st.askedFor()
 	st.nationalInsurance()
 	st.phones()

@@ -39,9 +39,27 @@ const (
 	GenericSecret Kind = "generic_secret"
 )
 
-// PersonalData lists every kind of personal data that this package finds.
-// It includes NationalIDs and TravelDocuments. Do not modify the slice.
-var PersonalData = []Kind{
+// The national identifiers that this package finds, grouped by country. A
+// value is only redacted when it passes the country's check digit, or when a
+// context word names it.
+const (
+	USSocialSecurity Kind = "us_ssn"
+	USITIN           Kind = "us_itin"
+	USEmployerID     Kind = "us_ein"
+	CanadaSIN        Kind = "ca_sin"
+)
+
+// NationalIDs lists every national identifier that this package finds. Do
+// not modify the slice.
+var NationalIDs = []Kind{
+	USSocialSecurity,
+	USITIN,
+	USEmployerID,
+	CanadaSIN,
+}
+
+// personalKinds lists the personal data that is not tied to one country.
+var personalKinds = []Kind{
 	CardNumber,
 	CardSecurityCode,
 	CardExpiry,
@@ -53,6 +71,21 @@ var PersonalData = []Kind{
 	Email,
 	Phone,
 	Postcode,
+}
+
+// PersonalData lists every kind of personal data that this package finds. It
+// includes the national identifiers and the travel documents. Do not modify
+// the slice.
+var PersonalData = personalData()
+
+// personalData builds the list from the kinds that this package finds, so the
+// list cannot drift from the detectors.
+func personalData() []Kind {
+	kinds := make([]Kind, 0, len(personalKinds)+len(NationalIDs)+len(TravelDocuments))
+	kinds = append(kinds, personalKinds...)
+	kinds = append(kinds, NationalIDs...)
+
+	return append(kinds, TravelDocuments...)
 }
 
 // Secrets lists every kind of credential or key that this package finds. Do
@@ -94,3 +127,7 @@ func (kind Kind) label(number int) string {
 func (kind Kind) labelledIn(text string) bool {
 	return strings.Contains(text, "["+strings.ToUpper(string(kind))+"_")
 }
+
+// TravelDocuments lists the travel documents that this package finds. It is
+// empty until the passport rules are added.
+var TravelDocuments = []Kind{}

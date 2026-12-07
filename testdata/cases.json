@@ -404,6 +404,120 @@
     "blocked": false
   },
   {
+    "name": "us social security number with dashes",
+    "input": "My SSN is 123-45-6789.",
+    "output": "My SSN is [US_SSN_1].",
+    "findings": [
+      {
+        "kind": "us_ssn",
+        "label": "[US_SSN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "us social security number with spaces",
+    "input": "SSN 123 45 6789",
+    "output": "SSN [US_SSN_1]",
+    "findings": [
+      {
+        "kind": "us_ssn",
+        "label": "[US_SSN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "us social security number with a context word",
+    "input": "My social security number is 123456789.",
+    "output": "My social security number is [US_SSN_1].",
+    "findings": [
+      {
+        "kind": "us_ssn",
+        "label": "[US_SSN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "us social security number with an invalid area",
+    "input": "My SSN is 000-12-3456.",
+    "output": "My SSN is 000-12-3456.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "us social security number with a zero group",
+    "input": "SSN 123-00-6789",
+    "output": "SSN 123-00-6789",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "us itin",
+    "input": "An ITIN of 912-70-1234",
+    "output": "An ITIN of [US_ITIN_1]",
+    "findings": [
+      {
+        "kind": "us_itin",
+        "label": "[US_ITIN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "us itin with an invalid group",
+    "input": "An ITIN of 912-65-1234",
+    "output": "An ITIN of 912-65-1234",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "us employer id with a context word",
+    "input": "EIN 12-3456789 on file",
+    "output": "EIN [US_EIN_1] on file",
+    "findings": [
+      {
+        "kind": "us_ein",
+        "label": "[US_EIN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "us employer id without a context word",
+    "input": "Reference 12-3456789 on file",
+    "output": "Reference 12-3456789 on file",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "canada sin with a context word",
+    "input": "SIN 046 454 286",
+    "output": "SIN [CA_SIN_1]",
+    "findings": [
+      {
+        "kind": "ca_sin",
+        "label": "[CA_SIN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "canada sin with a broken luhn check",
+    "input": "SIN 046 454 287",
+    "output": "SIN 046 454 287",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "canada sin without a context word",
+    "input": "Reference 046454286 was paid.",
+    "output": "Reference 046454286 was paid.",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "date of birth in figures",
     "input": "My date of birth is 12/03/1985",
     "output": "My date of birth is [DATE_OF_BIRTH_1]",
