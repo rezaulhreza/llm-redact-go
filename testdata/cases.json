@@ -1,0 +1,950 @@
+[
+  {
+    "name": "plain text is unchanged",
+    "input": "Hello, world.",
+    "output": "Hello, world.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "empty text",
+    "input": "",
+    "output": "",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "typed visa card",
+    "input": "My card is 4111 1111 1111 1111.",
+    "output": "My card is [CARD_NUMBER_1].",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "dashed mastercard",
+    "input": "Card 5555-5555-5555-4444 please",
+    "output": "Card [CARD_NUMBER_1] please",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "american express card",
+    "input": "378282246310005",
+    "output": "[CARD_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "spoken card number",
+    "input": "four one one one, one one one one, one one one one, one one one one",
+    "output": "[CARD_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "spoken card with double",
+    "input": "four double one one, one one one one, one one one one, one one one one",
+    "output": "[CARD_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "spoken card with a word at the end",
+    "input": "it is four one one one one one one one one one one one one one one one ok",
+    "output": "it is [CARD_NUMBER_1] ok",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "same card written two ways",
+    "input": "4111111111111111, then 4111 1111 1111 1111, then 5555555555554444",
+    "output": "[CARD_NUMBER_1], then [CARD_NUMBER_1], then [CARD_NUMBER_2]",
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      },
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      },
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_2]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "card read out over several turns",
+    "input": [
+      "Can I take the long number on the card?",
+      "4111 1111",
+      "Yes, go on.",
+      "1111 1111",
+      "Thank you."
+    ],
+    "output": [
+      "Can I take the long number on the card?",
+      "[CARD_NUMBER_1]",
+      "Yes, go on.",
+      "[CARD_NUMBER_1]",
+      "Thank you."
+    ],
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      },
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "card split over two turns",
+    "input": [
+      "4111 1111",
+      "1111 1111"
+    ],
+    "output": [
+      "[CARD_NUMBER_1]",
+      "[CARD_NUMBER_1]"
+    ],
+    "findings": [
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      },
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "order number is not a card",
+    "input": "Order 1234 5678 9012 3456 has shipped.",
+    "output": "Order 1234 5678 9012 3456 has shipped.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "card that fails the luhn check",
+    "input": "Card 4111 1111 1111 1112 is not valid.",
+    "output": "Card 4111 1111 1111 1112 is not valid.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "tracking number",
+    "input": "Tracking 1Z999AA10123456784",
+    "output": "Tracking 1Z999AA10123456784",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "date time and amount",
+    "input": "We refunded 1,234.56 on 3 March, callback 01/02/2026 at 10:30.",
+    "output": "We refunded 1,234.56 on 3 March, callback 01/02/2026 at 10:30.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "small numbers in speech",
+    "input": "I have 2 orders, one at desk 4, back at 3 tomorrow, Mr O'Brien.",
+    "output": "I have 2 orders, one at desk 4, back at 3 tomorrow, Mr O'Brien.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "part number",
+    "input": "Part AB12345678901234567 is in stock.",
+    "output": "Part AB12345678901234567 is in stock.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "version number",
+    "input": "Upgrade to version 1.2.3 build 456.",
+    "output": "Upgrade to version 1.2.3 build 456.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "uuid",
+    "input": "id 123e4567-e89b-12d3-a456-426614174000",
+    "output": "id 123e4567-e89b-12d3-a456-426614174000",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "git commit hash",
+    "input": "commit d670460b4b4aece5915caf5c68d12f560a9fe3e4",
+    "output": "commit d670460b4b4aece5915caf5c68d12f560a9fe3e4",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "typed email",
+    "input": "sam.taylor@example.co.uk",
+    "output": "[EMAIL_1]",
+    "findings": [
+      {
+        "kind": "email",
+        "label": "[EMAIL_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "spoken email",
+    "input": "sam dot taylor at example dot co dot uk",
+    "output": "[EMAIL_1]",
+    "findings": [
+      {
+        "kind": "email",
+        "label": "[EMAIL_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "same email written two ways",
+    "input": "sam.taylor@example.co.uk or sam dot taylor at example dot co dot uk",
+    "output": "[EMAIL_1] or [EMAIL_1]",
+    "findings": [
+      {
+        "kind": "email",
+        "label": "[EMAIL_1]"
+      },
+      {
+        "kind": "email",
+        "label": "[EMAIL_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "email in a sentence",
+    "input": "Please reply to sam@example.com before Friday.",
+    "output": "Please reply to [EMAIL_1] before Friday.",
+    "findings": [
+      {
+        "kind": "email",
+        "label": "[EMAIL_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "iban in the united kingdom",
+    "input": "IBAN GB29 NWBK 6016 1331 9268 19 please",
+    "output": "IBAN [IBAN_1] please",
+    "findings": [
+      {
+        "kind": "iban",
+        "label": "[IBAN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "iban in germany",
+    "input": "DE89 3704 0044 0532 0130 00",
+    "output": "[IBAN_1]",
+    "findings": [
+      {
+        "kind": "iban",
+        "label": "[IBAN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "iban with a broken checksum",
+    "input": "IBAN GB29 NWBK 6016 1331 9268 18 please",
+    "output": "IBAN GB29 NWBK 6016 1331 9268 18 please",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "lower case iban",
+    "input": "iban gb29nwbk60161331926819",
+    "output": "iban [IBAN_1]",
+    "findings": [
+      {
+        "kind": "iban",
+        "label": "[IBAN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "sort code and account number",
+    "input": "Sort code 12-34-56, account number 12345678",
+    "output": "Sort code [SORT_CODE_1], account number [ACCOUNT_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "sort_code",
+        "label": "[SORT_CODE_1]"
+      },
+      {
+        "kind": "account_number",
+        "label": "[ACCOUNT_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "sort code asked in the previous turn",
+    "input": [
+      "What is your sort code?",
+      "12 34 56"
+    ],
+    "output": [
+      "What is your sort code?",
+      "[SORT_CODE_1]"
+    ],
+    "findings": [
+      {
+        "kind": "sort_code",
+        "label": "[SORT_CODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "account number asked in the previous turn",
+    "input": [
+      "And the account number?",
+      "12345678"
+    ],
+    "output": [
+      "And the account number?",
+      "[ACCOUNT_NUMBER_1]"
+    ],
+    "findings": [
+      {
+        "kind": "account_number",
+        "label": "[ACCOUNT_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "account number in the same turn",
+    "input": "My account number is 12345678",
+    "output": "My account number is [ACCOUNT_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "account_number",
+        "label": "[ACCOUNT_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "national insurance number",
+    "input": "NI number AB 12 34 56 C",
+    "output": "NI number [NI_NUMBER_1]",
+    "findings": [
+      {
+        "kind": "ni_number",
+        "label": "[NI_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "national insurance with an unused prefix",
+    "input": "NI number BG 12 34 56 C was never issued",
+    "output": "NI number BG 12 34 56 C was never issued",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "national insurance with a bad prefix",
+    "input": "NI number QQ 12 34 56 C",
+    "output": "NI number QQ 12 34 56 C",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "date of birth in figures",
+    "input": "My date of birth is 12/03/1985",
+    "output": "My date of birth is [DATE_OF_BIRTH_1]",
+    "findings": [
+      {
+        "kind": "date_of_birth",
+        "label": "[DATE_OF_BIRTH_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "date of birth in words",
+    "input": "Born on 12th of March 1985 in London",
+    "output": "Born on [DATE_OF_BIRTH_1] in London",
+    "findings": [
+      {
+        "kind": "date_of_birth",
+        "label": "[DATE_OF_BIRTH_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "date of birth asked in the previous turn",
+    "input": [
+      "What is your date of birth?",
+      "Twelfth of March, nineteen eighty five"
+    ],
+    "output": [
+      "What is your date of birth?",
+      "[DATE_OF_BIRTH_1]"
+    ],
+    "findings": [
+      {
+        "kind": "date_of_birth",
+        "label": "[DATE_OF_BIRTH_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "date of birth with the month first",
+    "input": "My date of birth is March the twelfth 1985",
+    "output": "My date of birth is [DATE_OF_BIRTH_1]",
+    "findings": [
+      {
+        "kind": "date_of_birth",
+        "label": "[DATE_OF_BIRTH_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "uk mobile number",
+    "input": "Call me on 07700 900123.",
+    "output": "Call me on [PHONE_1].",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "international phone numbers",
+    "input": "07700 900123, +44 7700 900123 or +1 415 555 0100",
+    "output": "[PHONE_1], [PHONE_1] or [PHONE_2]",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      },
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      },
+      {
+        "kind": "phone",
+        "label": "[PHONE_2]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "phone with the international prefix",
+    "input": "Dial 0044 7700 900123",
+    "output": "Dial [PHONE_1]",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "same phone written two ways",
+    "input": "07700 900123 or +44 7700 900123",
+    "output": "[PHONE_1] or [PHONE_1]",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      },
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "long reference is not a phone",
+    "input": "Reference 12345678901 was paid.",
+    "output": "Reference 12345678901 was paid.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "uk postcode",
+    "input": "Deliver to SW1A 1AA",
+    "output": "Deliver to [POSTCODE_1]",
+    "findings": [
+      {
+        "kind": "postcode",
+        "label": "[POSTCODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "lower case postcode",
+    "input": "Deliver to sw1a1aa",
+    "output": "Deliver to [POSTCODE_1]",
+    "findings": [
+      {
+        "kind": "postcode",
+        "label": "[POSTCODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "postcode in a sentence",
+    "input": "The office postcode is M1 1AE, near the station.",
+    "output": "The office postcode is [POSTCODE_1], near the station.",
+    "findings": [
+      {
+        "kind": "postcode",
+        "label": "[POSTCODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "security code in the same turn",
+    "input": "CVV 123",
+    "output": "CVV [CARD_SECURITY_CODE_1]",
+    "findings": [
+      {
+        "kind": "card_security_code",
+        "label": "[CARD_SECURITY_CODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "security code in four digits",
+    "input": "What is the security code? It is 1234.",
+    "output": "What is the security code? It is [CARD_SECURITY_CODE_1].",
+    "findings": [
+      {
+        "kind": "card_security_code",
+        "label": "[CARD_SECURITY_CODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "security code in the next turn",
+    "input": [
+      "What is the security code on the back?",
+      "one two three"
+    ],
+    "output": [
+      "What is the security code on the back?",
+      "[CARD_SECURITY_CODE_1]"
+    ],
+    "findings": [
+      {
+        "kind": "card_security_code",
+        "label": "[CARD_SECURITY_CODE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "expiry in figures",
+    "input": [
+      "What is the expiry date?",
+      "12/27"
+    ],
+    "output": [
+      "What is the expiry date?",
+      "[CARD_EXPIRY_1]"
+    ],
+    "findings": [
+      {
+        "kind": "card_expiry",
+        "label": "[CARD_EXPIRY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "expiry with a full year",
+    "input": [
+      "What is the expiry date?",
+      "12/2027"
+    ],
+    "output": [
+      "What is the expiry date?",
+      "[CARD_EXPIRY_1]"
+    ],
+    "findings": [
+      {
+        "kind": "card_expiry",
+        "label": "[CARD_EXPIRY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "expiry as a month and year",
+    "input": "My card expires December 2027.",
+    "output": "My card expires [CARD_EXPIRY_1].",
+    "findings": [
+      {
+        "kind": "card_expiry",
+        "label": "[CARD_EXPIRY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "expiry asked in the previous turn",
+    "input": [
+      "What is the expiry date?",
+      "December twenty seven"
+    ],
+    "output": [
+      "What is the expiry date?",
+      "[CARD_EXPIRY_1]"
+    ],
+    "findings": [
+      {
+        "kind": "card_expiry",
+        "label": "[CARD_EXPIRY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "spaced expiry",
+    "input": [
+      "What is the expiry?",
+      "12 / 27"
+    ],
+    "output": [
+      "What is the expiry?",
+      "[CARD_EXPIRY_1]"
+    ],
+    "findings": [
+      {
+        "kind": "card_expiry",
+        "label": "[CARD_EXPIRY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "a reference after no question is left alone",
+    "input": "The reference is 123.",
+    "output": "The reference is 123.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "already redacted text",
+    "input": "Card [CARD_NUMBER_1], CVV [CARD_SECURITY_CODE_1].",
+    "output": "Card [CARD_NUMBER_1], CVV [CARD_SECURITY_CODE_1].",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "brackets that are not labels",
+    "input": "Use arr[0] and [NOT_A_LABEL].",
+    "output": "Use arr[0] and [NOT_A_LABEL].",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "aws access key",
+    "input": "key AKIAIOSFODNN7EXAMPLE here",
+    "output": "key [AWS_ACCESS_KEY_1] here",
+    "findings": [
+      {
+        "kind": "aws_access_key",
+        "label": "[AWS_ACCESS_KEY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "github token",
+    "input": "token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here",
+    "output": "token [GITHUB_TOKEN_1] here",
+    "findings": [
+      {
+        "kind": "github_token",
+        "label": "[GITHUB_TOKEN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "gitlab token",
+    "input": "token glpat-abcdefghijklmnopqrst here",
+    "output": "token [GITLAB_TOKEN_1] here",
+    "findings": [
+      {
+        "kind": "gitlab_token",
+        "label": "[GITLAB_TOKEN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "openai key",
+    "input": "token sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD here",
+    "output": "token [OPENAI_KEY_1] here",
+    "findings": [
+      {
+        "kind": "openai_key",
+        "label": "[OPENAI_KEY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "anthropic key",
+    "input": "token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOP here",
+    "output": "token [ANTHROPIC_KEY_1] here",
+    "findings": [
+      {
+        "kind": "anthropic_key",
+        "label": "[ANTHROPIC_KEY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "stripe key",
+    "input": "token sk_live_abcdefghijklmnopqrstuvwx here",
+    "output": "token [STRIPE_KEY_1] here",
+    "findings": [
+      {
+        "kind": "stripe_key",
+        "label": "[STRIPE_KEY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "slack token",
+    "input": "token xoxb-123456789012-abcdefghijklmnop here",
+    "output": "token [SLACK_TOKEN_1] here",
+    "findings": [
+      {
+        "kind": "slack_token",
+        "label": "[SLACK_TOKEN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "google api key",
+    "input": "token AIzaSyA1234567890abcdefghijklmnopqrstuv here",
+    "output": "token [GOOGLE_API_KEY_1] here",
+    "findings": [
+      {
+        "kind": "google_api_key",
+        "label": "[GOOGLE_API_KEY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "json web token",
+    "input": "token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U here",
+    "output": "token [JWT_1] here",
+    "findings": [
+      {
+        "kind": "jwt",
+        "label": "[JWT_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "private key block",
+    "input": "key -----BEGIN PRIVATE KEY-----\nZmFrZSBrZXkgbWF0ZXJpYWwgZm9yIGEgdGVzdA==\n-----END PRIVATE KEY----- here",
+    "output": "key [PRIVATE_KEY_1] here",
+    "findings": [
+      {
+        "kind": "private_key",
+        "label": "[PRIVATE_KEY_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "generic secret assignment",
+    "input": "password: Zx9Qw3Er7Ty1Ui5Op2",
+    "output": "password: [GENERIC_SECRET_1]",
+    "findings": [
+      {
+        "kind": "generic_secret",
+        "label": "[GENERIC_SECRET_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "generic secret in json",
+    "input": "{\"api_key\": \"Zx9Qw3Er7Ty1Ui5Op2Qa\"}",
+    "output": "{\"api_key\": \"[GENERIC_SECRET_1]\"}",
+    "findings": [
+      {
+        "kind": "generic_secret",
+        "label": "[GENERIC_SECRET_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "placeholder is not a secret",
+    "input": "api_key: example-api-key-123456",
+    "output": "api_key: example-api-key-123456",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "passphrase is not a secret",
+    "input": "password: correct-horse-battery-staple",
+    "output": "password: correct-horse-battery-staple",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "base64 image is not a secret",
+    "input": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "output": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "block a github token",
+    "input": "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+    "policy": {
+      "github_token": "block"
+    },
+    "output": "",
+    "findings": [],
+    "blocked": true
+  },
+  {
+    "name": "block an email",
+    "input": "Mail sam@example.com.",
+    "policy": {
+      "email": "block"
+    },
+    "output": "",
+    "findings": [],
+    "blocked": true
+  },
+  {
+    "name": "audit an email",
+    "input": "Mail sam@example.com.",
+    "policy": {
+      "email": "audit"
+    },
+    "output": "Mail sam@example.com.",
+    "findings": [
+      {
+        "kind": "email",
+        "label": ""
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "allow an email",
+    "input": "Mail sam@example.com.",
+    "policy": {
+      "email": "allow"
+    },
+    "output": "Mail sam@example.com.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "allow a card number",
+    "input": "Card 4111 1111 1111 1111.",
+    "policy": {
+      "card_number": "allow"
+    },
+    "output": "Card 4111 1111 1111 1111.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "mask everything by default",
+    "input": "Mail sam@example.com, card 4111 1111 1111 1111, call 07700 900123.",
+    "output": "Mail [EMAIL_1], card [CARD_NUMBER_1], call [PHONE_1].",
+    "findings": [
+      {
+        "kind": "email",
+        "label": "[EMAIL_1]"
+      },
+      {
+        "kind": "card_number",
+        "label": "[CARD_NUMBER_1]"
+      },
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  }
+]
