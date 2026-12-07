@@ -131,6 +131,7 @@ func Contains(text string, kinds ...Kind) bool {
 // taken for a security code. Phone numbers and postcodes go last, because
 // their formats are the loosest.
 func (st *scan) run() {
+	st.secrets()
 	st.emails()
 	st.ibans()
 	st.cardNumbers()
