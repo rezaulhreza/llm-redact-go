@@ -27,22 +27,37 @@ type BlockedError struct {
 	Kinds []Kind
 }
 
-// Error returns a message such as "llm-redact blocked an email". The message
-// never holds the value.
+// Error returns a message such as "llm-redact blocked an email and a phone".
+// The message never holds the value.
 func (err *BlockedError) Error() string {
-	names := make([]string, len(err.Kinds))
-	for index, kind := range err.Kinds {
-		names[index] = kind.String()
-	}
-
-	switch len(names) {
+	switch len(err.Kinds) {
 	case 0:
 		return "llm-redact blocked a value"
 	case 1:
-		return "llm-redact blocked " + article(names[0]) + " " + names[0]
+		return "llm-redact blocked " + describeKind(err.Kinds[0])
 	}
 
-	return "llm-redact blocked " + strings.Join(names, ", ")
+	parts := make([]string, len(err.Kinds))
+	for index, kind := range err.Kinds {
+		parts[index] = describeKind(kind)
+	}
+
+	return "llm-redact blocked " + joinWords(parts)
+}
+
+// describeKind names a kind with its article, such as "an email".
+func describeKind(kind Kind) string {
+	return article(kind.String()) + " " + kind.String()
+}
+
+// joinWords joins parts as "an email and a phone", or with commas when there
+// are more than two.
+func joinWords(parts []string) string {
+	if len(parts) <= 1 {
+		return strings.Join(parts, "")
+	}
+
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // article returns "a" or "an" for a kind name. A name that starts with "u" is
