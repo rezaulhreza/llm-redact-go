@@ -27,9 +27,10 @@ func labelKind(label string) string {
 // the number.
 //
 // Use it to find labels in stored or redacted text, for example to count what
-// was removed. The expression uses only syntax that both Go and Postgres
-// accept, so it can be used in a query as well as in Go code. It is built
-// from Kinds, so it covers every kind that this version writes.
+// was removed. The expression uses RE2 syntax only, which most SQL engines
+// with POSIX-style regular expressions also accept, so it can be used in a
+// query as well as in Go code. It is built from Kinds, so it covers every kind
+// that this version writes.
 func LabelPattern() string {
 	return labelPattern
 }
