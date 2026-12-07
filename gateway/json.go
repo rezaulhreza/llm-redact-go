@@ -547,29 +547,6 @@ func (node *jsonNode) setText(text string) {
 	node.raw = ""
 }
 
-// setString replaces the text of a string member.
-func setString(node *jsonNode, key, text string) {
-	member := memberOf(node, key)
-	if member == nil || member.kind != jsonString {
-		return
-	}
-
-	member.setText(text)
-}
-
-// setMember replaces a member value, or adds it at the end.
-func setMember(node *jsonNode, key string, value *jsonNode) {
-	for index := range node.members {
-		if node.members[index].key == key {
-			node.members[index].value = value
-
-			return
-		}
-	}
-
-	node.members = append(node.members, jsonMember{key: key, value: value})
-}
-
 // objectNode builds an object from named members.
 func objectNode(members ...jsonMember) *jsonNode {
 	return &jsonNode{kind: jsonObject, members: members}

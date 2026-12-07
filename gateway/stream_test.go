@@ -290,7 +290,15 @@ func TestStreamDeliversFirstEventBeforeEnd(t *testing.T) {
 			"delta": map[string]any{"type": "text_delta", "text": "first"},
 		})
 
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond)
+
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "text_delta", "text": "second"},
+		})
+
+		time.Sleep(300 * time.Millisecond)
 
 		writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
 		close(finished)
@@ -468,5 +476,154 @@ func TestAnthropicSignatureUntouched(t *testing.T) {
 
 	if !found {
 		t.Fatal("the signature event was not sent")
+	}
+}
+
+func TestStreamCRLF(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "event: content_block_delta\r\n")
+		_, _ = io.WriteString(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"user@example.com\"}}\r\n\r\n")
+		_, _ = io.WriteString(w, "event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n")
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	events := postStream(t, gateway.Client(), gateway.URL, "/anthropic/v1/messages", `["unused"]`)
+	if got := anthropicText(t, events); got != "user@example.com" {
+		t.Errorf("text = %q, want the restored email", got)
+	}
+}
+
+func TestStreamFlushesWhenUpstreamDies(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "text_delta", "text": "hello [EM"},
+		})
+
+		panic(http.ErrAbortHandler)
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	request, err := http.NewRequest(http.MethodPost, gateway.URL+"/anthropic/v1/messages", strings.NewReader(`{"content":"user@example.com"}`))
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
+
+	response, err := gateway.Client().Do(request)
+	if err != nil {
+		t.Fatalf("Do() error = %v", err)
+	}
+	defer response.Body.Close() //nolint:errcheck // the test reads what arrived
+
+	body, _ := io.ReadAll(response.Body)
+
+	if !strings.Contains(string(body), "hello [EM") {
+		t.Errorf("body = %q, want the held fragment before the stream died", body)
+	}
+}
+
+func TestStreamPingKeepsOrderAndFlushes(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "text_delta", "text": "hello [EM"},
+		})
+		writeSSE(w, "ping", map[string]any{"type": "ping"})
+		writeSSE(w, "content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	events := postStream(t, gateway.Client(), gateway.URL, "/anthropic/v1/messages", `["unused"]`)
+
+	if got := anthropicText(t, events); got != "hello [EM" {
+		t.Errorf("text = %q, want the held fragment", got)
+	}
+
+	ping := -1
+	flushed := -1
+
+	for index, event := range events {
+		if event.data[fieldType] == "ping" {
+			ping = index
+		}
+
+		if event.data[fieldType] == "content_block_delta" {
+			delta, _ := event.data[fieldDelta].(map[string]any)
+			if delta["text"] == "[EM" {
+				flushed = index
+			}
+		}
+	}
+
+	if ping < 0 || flushed < 0 {
+		t.Fatalf("ping = %d, flushed = %d, want both events", ping, flushed)
+	}
+
+	if ping > flushed {
+		t.Errorf("ping at %d, flushed at %d, want the ping first", ping, flushed)
+	}
+}
+
+func TestStreamMultiLineData(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "event: content_block_delta\n")
+		_, _ = io.WriteString(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\n")
+		_, _ = io.WriteString(w, "data: \"delta\":{\"type\":\"text_delta\",\"text\":\"user@example.com\"}}\n\n")
+		_, _ = io.WriteString(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	events := postStream(t, gateway.Client(), gateway.URL, "/anthropic/v1/messages", `["unused"]`)
+	if got := anthropicText(t, events); got != "user@example.com" {
+		t.Errorf("text = %q, want the restored email", got)
+	}
+}
+
+func TestAnthropicStopAppendsToLastDelta(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		writeSSE(w, "content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": 0,
+			"delta": map[string]any{"type": "text_delta", "text": "hello [EM"},
+		})
+		writeSSE(w, "content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"anthropic": fake.server.URL})
+
+	events := postStream(t, gateway.Client(), gateway.URL, "/anthropic/v1/messages", `["unused"]`)
+
+	deltas := 0
+
+	for _, event := range events {
+		if event.data[fieldType] == "content_block_delta" {
+			deltas++
+		}
+	}
+
+	if deltas != 1 {
+		t.Errorf("deltas = %d, want the held text appended to the real delta", deltas)
+	}
+
+	if got := anthropicText(t, events); got != "hello [EM" {
+		t.Errorf("text = %q, want the held fragment", got)
 	}
 }

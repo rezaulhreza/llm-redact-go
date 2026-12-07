@@ -417,19 +417,14 @@ func TestChatFinishWithHeldText(t *testing.T) {
 		t.Errorf("content = %q, want hello [EM", got)
 	}
 
-	last := events[len(events)-1]
-	choice := chatChoice(t, last, 0)
+	if len(events) != 1 {
+		t.Fatalf("events = %d, want the held text appended to the finish chunk", len(events))
+	}
+
+	choice := chatChoice(t, events[0], 0)
 
 	if choice[fieldFinishReason] != "stop" {
-		t.Errorf("last finish_reason = %v, want stop", choice[fieldFinishReason])
-	}
-
-	if len(events) < 3 {
-		t.Fatalf("events = %d, want the held text in its own chunk before the finish", len(events))
-	}
-
-	if got := chatDeltaText(t, events[1], 0, "content"); got != "[EM" {
-		t.Errorf("held content = %q, want [EM", got)
+		t.Errorf("finish_reason = %v, want stop", choice[fieldFinishReason])
 	}
 }
 
@@ -529,5 +524,47 @@ func TestLegacyBufferedReplyAndPromptArray(t *testing.T) {
 
 	if !strings.Contains(string(reply), `"text":"user@example.com"`) {
 		t.Errorf("reply = %s, want the restored email", reply)
+	}
+}
+
+func TestChatFinishAppendsToLastDelta(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		writeSSE(w, "", map[string]any{
+			"choices": []any{map[string]any{
+				fieldIndex:        0,
+				fieldDelta:        map[string]any{"content": "hello [EM"},
+				fieldFinishReason: nil,
+			}},
+		})
+		writeSSE(w, "", map[string]any{
+			"choices": []any{map[string]any{
+				fieldIndex:        0,
+				fieldDelta:        map[string]any{},
+				fieldFinishReason: "stop",
+			}},
+		})
+	})
+	gateway := newTestGateway(t, redact.NewPolicy(), map[string]string{"openai": fake.server.URL})
+
+	events := postParts(t, gateway.Client(), gateway.URL, "/openai/v1/chat/completions", []byte(`{"content":"nothing"}`), []string{"unused"})
+
+	deltas := 0
+
+	for _, event := range events {
+		delta, _ := chatChoice(t, event, 0)[fieldDelta].(map[string]any)
+		if _, exists := delta["content"]; exists {
+			deltas++
+		}
+	}
+
+	if deltas != 1 {
+		t.Errorf("content deltas = %d, want the held text appended to the real delta", deltas)
+	}
+
+	if got := chatContent(t, events); got != "hello [EM" {
+		t.Errorf("content = %q, want the held fragment", got)
 	}
 }

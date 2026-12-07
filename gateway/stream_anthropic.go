@@ -3,27 +3,22 @@ package gateway
 import "strconv"
 
 // anthropicEvent restores one Anthropic Messages event.
-func (stream *streamReader) anthropicEvent(root *jsonNode, ending string) []string {
+func (stream *streamReader) anthropicEvent(root *jsonNode, result *eventResult) {
 	eventType, _ := nodeString(root, fieldType)
 
 	switch eventType {
 	case "content_block_delta":
-		stream.anthropicDelta(root)
+		stream.anthropicDelta(root, result)
 	case "content_block_stop":
 		index, _ := nodeInt(root, fieldIndex)
-
-		if state := stream.take(anthropicKey(index)); state != nil {
-			return anthropicHeldEvents(state, state.restorer.Flush(), ending)
-		}
+		stream.flushKey(anthropicKey(index), result, root)
 	case "message_stop":
-		return stream.anthropicHeldAll(ending)
+		stream.flushAll(result, root)
 	}
-
-	return nil
 }
 
 // anthropicDelta restores a text, thinking or tool input fragment.
-func (stream *streamReader) anthropicDelta(root *jsonNode) {
+func (stream *streamReader) anthropicDelta(root *jsonNode, result *eventResult) {
 	index, _ := nodeInt(root, fieldIndex)
 
 	delta := memberOf(root, fieldDelta)
@@ -58,23 +53,31 @@ func (stream *streamReader) anthropicDelta(root *jsonNode) {
 	state := stream.restorerFor(key, shape)
 	state.index = index
 	state.field = field
-	setString(delta, field, state.restorer.Write(value))
+
+	node := memberOf(delta, field)
+	node.setText(state.restorer.Write(value))
+	result.fields[key] = node
 }
 
-// anthropicHeldAll flushes every remaining Anthropic block.
-func (stream *streamReader) anthropicHeldAll(ending string) []string {
-	var events []string
-
-	for _, state := range stream.takeAll() {
-		events = append(events, anthropicHeldEvents(state, state.restorer.Flush(), ending)...)
-	}
-
-	return events
+// anthropicKey names one content block.
+func anthropicKey(index int) string {
+	return "a:" + strconv.Itoa(index)
 }
 
-// anthropicHeldEvents builds the delta event for a held-back fragment.
-func anthropicHeldEvents(state *restorerState, held, ending string) []string {
-	if held == "" {
+// anthropicSynthetic builds the delta event for a held fragment. It is used
+// only when the provider sent another event between the fragment and the
+// block end, so there is no real event to append to.
+func anthropicSynthetic(state *restorerState, text, ending string) []string {
+	deltaType := ""
+
+	switch state.shape {
+	case shapeText:
+		deltaType = "text_delta"
+	case shapeThinking:
+		deltaType = "thinking_delta"
+	case shapeInputJSON:
+		deltaType = "input_json_delta"
+	case shapeArguments, shapeLegacyText, shapeReasoning, shapeSummary, shapeRefusal:
 		return nil
 	}
 
@@ -85,30 +88,14 @@ func anthropicHeldEvents(state *restorerState, held, ending string) []string {
 	builder = append(builder, `data: {"type":"content_block_delta","index":`...)
 	builder = strconv.AppendInt(builder, int64(state.index), 10)
 	builder = append(builder, `,"delta":{"type":"`...)
-
-	switch state.shape {
-	case shapeText:
-		builder = append(builder, "text_delta"...)
-	case shapeThinking:
-		builder = append(builder, "thinking_delta"...)
-	case shapeInputJSON:
-		builder = append(builder, "input_json_delta"...)
-	case shapeArguments, shapeLegacyText, shapeReasoning:
-		return nil
-	}
-
+	builder = append(builder, deltaType...)
 	builder = append(builder, `","`...)
 	builder = append(builder, state.field...)
 	builder = append(builder, `":`...)
-	builder = appendJSONString(builder, held)
+	builder = appendJSONString(builder, text)
 	builder = append(builder, '}', '}')
 	builder = append(builder, ending...)
 	builder = append(builder, ending...)
 
 	return []string{string(builder)}
-}
-
-// anthropicKey names one content block.
-func anthropicKey(index int) string {
-	return "a:" + strconv.Itoa(index)
 }
