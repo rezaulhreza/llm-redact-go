@@ -157,6 +157,7 @@ type turn struct {
 	input  string
 	output string
 	text   []textElement
+	cell   *numericCell
 	edits  []edit
 }
 
@@ -241,8 +242,11 @@ func detectFormat(reader *zip.Reader) (Format, bool) {
 		return Unknown, false
 	}
 
-	if hasEntry(reader, "word/document.xml") && bytes.Contains(content, []byte("wordprocessingml.document.main+xml")) {
+	switch {
+	case hasEntry(reader, "word/document.xml") && bytes.Contains(content, []byte("wordprocessingml.document.main+xml")):
 		return Word, true
+	case hasEntry(reader, "xl/workbook.xml") && bytes.Contains(content, []byte("spreadsheetml.sheet.main+xml")):
+		return Excel, true
 	}
 
 	return Unknown, false
@@ -370,6 +374,10 @@ func partKindFor(name string) (partKind, bool) {
 		name == "word/endnotes.xml",
 		name == "word/comments.xml":
 		return partWord, true
+	case name == "xl/sharedStrings.xml":
+		return partExcelStrings, true
+	case strings.HasPrefix(name, "xl/worksheets/") && strings.HasSuffix(name, ".xml"):
+		return partExcelSheet, true
 	case name == "docProps/core.xml", name == "docProps/app.xml":
 		return partProps, true
 	}

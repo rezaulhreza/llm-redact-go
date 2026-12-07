@@ -151,6 +151,7 @@ func TestDetect(t *testing.T) {
 		ok       bool
 	}{
 		{name: "word", document: wordFixture(t), want: Word, ok: true},
+		{name: "excel", document: excelFixture(t), want: Excel, ok: true},
 		{name: "plain zip", document: buildZip(t, []entry{{name: "a.txt", data: "hello"}}), ok: false},
 		{name: "garbage", document: []byte("not a zip"), ok: false},
 	}
@@ -254,6 +255,37 @@ func checkEntries(t *testing.T, before, after []byte) {
 	}
 }
 
+func TestRedactExcel(t *testing.T) {
+	t.Parallel()
+
+	document := excelFixture(t)
+
+	output, err := Redact(redact.NewPolicy().Session(), document)
+	if err != nil {
+		t.Fatalf("Redact() error = %v", err)
+	}
+
+	shared := string(archiveEntry(t, output, "xl/sharedStrings.xml"))
+	if strings.Contains(shared, "sam@example.com") || !strings.Contains(shared, "[EMAIL_1]") {
+		t.Errorf("shared strings = %s, want the label", shared)
+	}
+
+	sheet := string(archiveEntry(t, output, "xl/worksheets/sheet1.xml"))
+	if strings.Contains(sheet, "4111111111111111") {
+		t.Errorf("sheet holds the card number: %s", sheet)
+	}
+
+	if !strings.Contains(sheet, `<c r="B1" t="inlineStr"><is><t>[CARD_NUMBER_1]</t></is></c>`) {
+		t.Errorf("numeric cell was not replaced: %s", sheet)
+	}
+
+	if !strings.Contains(sheet, "inline [EMAIL_1]") && !strings.Contains(sheet, "inline&#64;example.com") {
+		t.Errorf("inline string was not redacted: %s", sheet)
+	}
+
+	checkEntries(t, document, output)
+}
+
 func TestRedactSafety(t *testing.T) {
 	t.Parallel()
 
@@ -311,4 +343,23 @@ func TestRedactUnchangedReturnsInput(t *testing.T) {
 	if !bytes.Equal(output, document) {
 		t.Error("an unchanged document was rewritten")
 	}
+}
+
+// excelContentTypes is the content types part of an Excel file.
+const excelContentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+</Types>`
+
+func excelFixture(t *testing.T) []byte {
+	t.Helper()
+
+	return buildZip(t, []entry{
+		{name: "[Content_Types].xml", data: excelContentTypes},
+		{name: "xl/workbook.xml", data: `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>`},
+		{name: "xl/sharedStrings.xml", data: `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>sam@example.com</t></si></sst>`},
+		{name: "xl/worksheets/sheet1.xml", data: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1"><v>4111111111111111</v></c><c r="C1"><is><t>inline sam@example.com</t></is></c></row></sheetData></worksheet>`},
+		{name: "xl/media/image1.png", data: "image"},
+	})
 }

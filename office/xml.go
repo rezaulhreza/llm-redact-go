@@ -17,6 +17,8 @@ type partKind uint8
 
 const (
 	partWord partKind = iota + 1
+	partExcelStrings
+	partExcelSheet
 	partProps
 )
 
@@ -33,6 +35,14 @@ type textElement struct {
 	joinStart, joinEnd   int
 }
 
+// numericCell is one worksheet cell whose value is digits.
+type numericCell struct {
+	cellStart, cellEnd   int
+	tagEnd               int
+	valueStart, valueEnd int
+	digits               string
+}
+
 // edit replaces one range of a part, or inserts text when start equals end.
 type edit struct {
 	start, end int
@@ -44,6 +54,13 @@ func parsePart(item *part, kind partKind) ([]*turn, error) {
 	switch kind {
 	case partWord:
 		return parseParagraphs(item, "<w:p", "</w:p>", "<w:t", "</w:t>"), nil
+	case partExcelStrings:
+		return parseContainers(item, "<si", "</si>"), nil
+	case partExcelSheet:
+		turns := parseContainers(item, "<is", "</is>")
+		turns = append(turns, parseCells(item)...)
+
+		return turns, nil
 	case partProps:
 		return parseProperties(item), nil
 	}
@@ -57,6 +74,20 @@ func parseParagraphs(item *part, open, closeTag, textOpen, textClose string) []*
 
 	for _, container := range findContainers(item.data, open, closeTag) {
 		elements := findTextElements(item.data, container, textOpen, textClose)
+		if turn := newTurn(item, elements); turn != nil {
+			turns = append(turns, turn)
+		}
+	}
+
+	return turns
+}
+
+// parseContainers makes one turn from every shared or inline string.
+func parseContainers(item *part, open, closeTag string) []*turn {
+	var turns []*turn
+
+	for _, container := range findContainers(item.data, open, closeTag) {
+		elements := findTextElements(item.data, container, "<t", "</t>")
 		if turn := newTurn(item, elements); turn != nil {
 			turns = append(turns, turn)
 		}
@@ -200,6 +231,154 @@ func isTagBoundary(character byte) bool {
 	return false
 }
 
+// findNumericCells returns every cell whose value is digits.
+func findNumericCells(data []byte) []numericCell {
+	var cells []numericCell
+
+	offset := 0
+
+	for offset < len(data) {
+		at := bytes.Index(data[offset:], []byte("<c"))
+		if at < 0 {
+			break
+		}
+
+		at += offset
+		after := at + len("<c")
+
+		if after >= len(data) || !isTagBoundary(data[after]) {
+			offset = after
+
+			continue
+		}
+
+		tagEnd := bytes.IndexByte(data[at:], '>')
+		if tagEnd < 0 {
+			break
+		}
+
+		tagEnd += at
+
+		if data[tagEnd-1] == '/' {
+			offset = tagEnd + 1
+
+			continue
+		}
+
+		closeAt := bytes.Index(data[tagEnd:], []byte("</c>"))
+		if closeAt < 0 {
+			break
+		}
+
+		closeAt += tagEnd
+
+		cell, ok := numericCellIn(data, at, tagEnd, closeAt)
+		if ok {
+			cells = append(cells, cell)
+		}
+
+		offset = closeAt + len("</c>")
+	}
+
+	return cells
+}
+
+// numericCellIn reads one cell if it holds plain digits and no formula.
+func numericCellIn(data []byte, start, tagEnd, closeAt int) (numericCell, bool) {
+	startTag := data[start : tagEnd+1]
+	if cellType(startTag) != "" && cellType(startTag) != "n" {
+		return numericCell{}, false
+	}
+
+	body := data[tagEnd+1 : closeAt]
+	if bytes.Contains(body, []byte("<f")) {
+		return numericCell{}, false
+	}
+
+	valueAt := bytes.Index(body, []byte("<v"))
+	if valueAt < 0 {
+		return numericCell{}, false
+	}
+
+	after := valueAt + len("<v")
+	if after >= len(body) || !isTagBoundary(body[after]) {
+		return numericCell{}, false
+	}
+
+	valueTagEnd := bytes.IndexByte(body[valueAt:], '>')
+	if valueTagEnd < 0 {
+		return numericCell{}, false
+	}
+
+	valueTagEnd += valueAt
+
+	if body[valueTagEnd-1] == '/' {
+		return numericCell{}, false
+	}
+
+	valueClose := bytes.Index(body[valueTagEnd:], []byte("</v>"))
+	if valueClose < 0 {
+		return numericCell{}, false
+	}
+
+	valueClose += valueTagEnd
+	digits := strings.TrimSpace(string(body[valueTagEnd+1 : valueClose]))
+
+	if digits == "" || !allDigits(digits) {
+		return numericCell{}, false
+	}
+
+	return numericCell{
+		cellStart:  start,
+		cellEnd:    closeAt + len("</c>"),
+		tagEnd:     tagEnd,
+		valueStart: tagEnd + 1 + valueTagEnd + 1,
+		valueEnd:   tagEnd + 1 + valueClose,
+		digits:     digits,
+	}, true
+}
+
+// cellType returns the value of the t attribute of a cell start tag.
+func cellType(tag []byte) string {
+	for _, quote := range []byte{'"', '\''} {
+		at := bytes.Index(tag, []byte("t="+string(quote)))
+		if at < 0 {
+			continue
+		}
+
+		end := bytes.IndexByte(tag[at+3:], quote)
+		if end < 0 {
+			return ""
+		}
+
+		return string(tag[at+3 : at+3+end])
+	}
+
+	return ""
+}
+
+// allDigits reports whether every byte is a decimal digit.
+func allDigits(text string) bool {
+	for index := range len(text) {
+		if text[index] < '0' || text[index] > '9' {
+			return false
+		}
+	}
+
+	return true
+}
+
+// parseCells makes one turn from every numeric cell.
+func parseCells(item *part) []*turn {
+	var turns []*turn
+
+	for _, cell := range findNumericCells(item.data) {
+		turns = append(turns, &turn{part: item, input: cell.digits, cell: &cell})
+	}
+
+	return turns
+}
+
 // propertyNames are the document properties that can hold a person.
 var propertyNames = map[string]bool{
 	"creator":        true,
@@ -331,6 +510,14 @@ func editsForTurn(session *redact.Session, turn *turn) []edit {
 		return nil
 	}
 
+	if turn.cell != nil {
+		return []edit{{
+			start: turn.cell.cellStart,
+			end:   turn.cell.cellEnd,
+			text:  inlineStringCell(turn.part.data, *turn.cell, turn.output),
+		}}
+	}
+
 	replacements := replacementEdits(session, turn.input, turn.output)
 
 	var edits []edit
@@ -451,4 +638,30 @@ func applyString(input string, edits []edit) string {
 	builder.WriteString(input[offset:])
 
 	return builder.String()
+}
+
+// inlineStringCell writes a numeric cell as an inline string with a label.
+func inlineStringCell(data []byte, cell numericCell, label string) string {
+	tag := setCellType(string(data[cell.cellStart:cell.tagEnd+1]), "inlineStr")
+
+	return tag + "<is><t>" + label + "</t></is></c>"
+}
+
+// setCellType replaces the t attribute of a cell start tag.
+func setCellType(tag, kind string) string {
+	for _, quote := range []byte{'"', '\''} {
+		at := strings.Index(tag, "t="+string(quote))
+		if at < 0 {
+			continue
+		}
+
+		end := strings.IndexByte(tag[at+3:], quote)
+		if end < 0 {
+			continue
+		}
+
+		return tag[:at] + `t="` + kind + `"` + tag[at+3+end+1:]
+	}
+
+	return tag[:len(tag)-1] + ` t="` + kind + `">`
 }
