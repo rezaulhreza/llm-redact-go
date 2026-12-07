@@ -44,7 +44,7 @@ func runServe(args []string, stderr io.Writer) int {
 		return 2
 	}
 
-	cfg, err := loadConfig(*configPath)
+	cfg, err := readConfig(*configPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "llm-redact serve: %v\n", err)
 
@@ -55,8 +55,15 @@ func runServe(args []string, stderr io.Writer) int {
 		cfg.Listen = *listen
 	}
 
+	// Validate once, after the override, so a file with a bad address is
+	// still usable with a good -listen flag.
 	if err := cfg.validate(); err != nil {
-		_, _ = fmt.Fprintf(stderr, "llm-redact serve: %v\n", err)
+		message := err.Error()
+		if *configPath != "" {
+			message = "config " + *configPath + ": " + message
+		}
+
+		_, _ = fmt.Fprintf(stderr, "llm-redact serve: %s\n", message)
 
 		return 2
 	}

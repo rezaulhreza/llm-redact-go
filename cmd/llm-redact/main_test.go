@@ -267,3 +267,22 @@ func TestServeUnknownFlag(t *testing.T) {
 		t.Errorf("stderr = %q, want a flag error", stderr)
 	}
 }
+
+func TestServeValidatesAfterListenOverride(t *testing.T) {
+	t.Parallel()
+
+	path := writeConfig(t, "listen: 0.0.0.0:8787\nupstreams:\n  bad: \"ftp://example.com\"\n")
+
+	code, _, stderr := runCLI(t, []string{"serve", "-config", path, "-listen", "127.0.0.1:0"}, "")
+	if code != 2 {
+		t.Errorf("exit = %d, want 2", code)
+	}
+
+	if strings.Contains(stderr, "0.0.0.0") {
+		t.Errorf("stderr = %q, want the overridden address to pass validation", stderr)
+	}
+
+	if !strings.Contains(stderr, "http or https") {
+		t.Errorf("stderr = %q, want the bad upstream error", stderr)
+	}
+}

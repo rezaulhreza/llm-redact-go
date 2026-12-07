@@ -45,9 +45,28 @@ func defaultConfig() config {
 	}
 }
 
-// loadConfig reads a YAML file over the defaults. An empty path returns the
-// defaults.
+// loadConfig reads a YAML file over the defaults and validates the result.
+// An empty path returns the defaults.
 func loadConfig(path string) (config, error) {
+	cfg, err := readConfig(path)
+	if err != nil {
+		return config{}, err
+	}
+
+	if err := cfg.validate(); err != nil {
+		if path == "" {
+			return config{}, err
+		}
+
+		return config{}, fmt.Errorf("config %s: %w", path, err)
+	}
+
+	return cfg, nil
+}
+
+// readConfig reads and merges a YAML file without validating it, so serve can
+// apply the -listen override and validate once.
+func readConfig(path string) (config, error) {
 	cfg := defaultConfig()
 
 	if path == "" {
@@ -98,10 +117,6 @@ func loadConfig(path string) (config, error) {
 		cfg.Policy.Audit = raw.Policy.Audit
 	}
 
-	if err := cfg.validate(); err != nil {
-		return config{}, fmt.Errorf("config %s: %w", path, err)
-	}
-
 	return cfg, nil
 }
 
@@ -116,8 +131,10 @@ func (cfg config) validate() error {
 		return fmt.Errorf("listen %q has no port", cfg.Listen)
 	}
 
-	if host == "" || host == "0.0.0.0" || host == "::" {
-		return fmt.Errorf("listen %q must name one interface, for example 127.0.0.1", cfg.Listen)
+	switch host {
+	case "127.0.0.1", "::1", "localhost":
+	default:
+		return fmt.Errorf("listen %q must use 127.0.0.1, ::1 or localhost", cfg.Listen)
 	}
 
 	if len(cfg.Upstreams) == 0 {

@@ -174,7 +174,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name: "empty host",
 			body: "listen: :8787\n",
-			want: "interface",
+			want: "127.0.0.1",
 		},
 		{
 			name: "no port",
@@ -217,4 +217,61 @@ func writeConfig(t *testing.T, body string) string {
 	}
 
 	return path
+}
+
+func TestConfigListenHosts(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		listen  string
+		wantErr bool
+	}{
+		{name: "ipv4 loopback", listen: "127.0.0.1:8787"},
+		{name: "ipv6 loopback", listen: "\"[::1]:8787\""},
+		{name: "localhost", listen: "localhost:8787"},
+		{name: "lan address", listen: "192.168.1.5:8787", wantErr: true},
+		{name: "all interfaces", listen: "0.0.0.0:8787", wantErr: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := loadConfig(writeConfig(t, "listen: "+test.listen+"\n"))
+
+			if test.wantErr {
+				if err == nil {
+					t.Fatal("loadConfig() error = nil, want an error")
+				}
+
+				for _, allowed := range []string{"127.0.0.1", "::1", "localhost"} {
+					if !strings.Contains(err.Error(), allowed) {
+						t.Errorf("error = %q, want it to name %s", err, allowed)
+					}
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Errorf("loadConfig() error = %v, want the address accepted", err)
+			}
+		})
+	}
+}
+
+func TestReadConfigSkipsListenValidation(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := readConfig(writeConfig(t, "listen: 0.0.0.0:8787\n"))
+	if err != nil {
+		t.Fatalf("readConfig() error = %v", err)
+	}
+
+	cfg.Listen = "127.0.0.1:8787"
+
+	if err := cfg.validate(); err != nil {
+		t.Errorf("validate() error = %v, want the overridden address accepted", err)
+	}
 }
