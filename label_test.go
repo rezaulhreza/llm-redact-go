@@ -2,11 +2,14 @@ package redact
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 )
 
-// TestLabelPatternMatchesEveryCorpusLabel checks that the pattern matches
-// every label the corpus expects, and only the label itself.
+// TestLabelPatternMatchesEveryCorpusLabel checks every label that a corpus
+// case writes. The case output must hold the label, and the pattern must match
+// it whole. Ordinary brackets in the corpus inputs are covered by
+// TestLabelPatternRejectsOtherBrackets.
 func TestLabelPatternMatchesEveryCorpusLabel(t *testing.T) {
 	t.Parallel()
 
@@ -14,6 +17,13 @@ func TestLabelPatternMatchesEveryCorpusLabel(t *testing.T) {
 	checked := 0
 
 	for _, test := range loadCorpus(t) {
+		if test.Blocked {
+			continue
+		}
+
+		single := len(decodeInputValue(test.Input)) == 1
+
+		output := strings.Join(decodeOutput(t, test.Output, single), "\n")
 		for _, finding := range test.Findings {
 			if finding.Label == "" {
 				continue
@@ -21,8 +31,11 @@ func TestLabelPatternMatchesEveryCorpusLabel(t *testing.T) {
 
 			checked++
 
-			match := pattern.FindString(finding.Label)
-			if match != finding.Label {
+			if !strings.Contains(output, finding.Label) {
+				t.Errorf("case %q does not hold the label %q in its output", test.Name, finding.Label)
+			}
+
+			if match := pattern.FindString(finding.Label); match != finding.Label {
 				t.Errorf("case %q has the label %q, and the pattern matched %q", test.Name, finding.Label, match)
 			}
 		}
