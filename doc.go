@@ -30,7 +30,12 @@
 // needs a context word such as "SSN" or "Steuer-ID" near it. The kinds cover
 // the United Kingdom, the United States, Canada, Germany, France, Spain,
 // Italy, the Netherlands, Poland, Sweden, Belgium, Australia, India and
-// Brazil.
+// Brazil. Corsican social security numbers, which write 2A or 2B in place of
+// the department digits, are not covered.
+//
+// A number that fails the check of one kind can still be caught by a looser
+// kind, such as Phone, so a wrong check digit does not always keep a number in
+// the text.
 //
 // Passport numbers are in the TravelDocuments list. A passport number alone is only
 // redacted near a word such as "passport" or "Reisepass", because its format
