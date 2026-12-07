@@ -1,0 +1,359 @@
+package gateway
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"strings"
+	"unicode/utf8"
+
+	redact "github.com/rezaulhreza/llm-redact-go"
+)
+
+// maxJSONDepth limits nesting, so a hostile body cannot exhaust the stack.
+const maxJSONDepth = 1000
+
+// errNotJSON reports a body that this package cannot walk. The caller then
+// passes the body through unchanged.
+var errNotJSON = errors.New("gateway: body is not JSON")
+
+// jsonKind names the type of one JSON value.
+type jsonKind uint8
+
+const (
+	jsonNull jsonKind = iota
+	jsonBool
+	jsonNumber
+	jsonString
+	jsonObject
+	jsonArray
+)
+
+// jsonMember is one key and value of an object, kept in the order the client
+// wrote them.
+type jsonMember struct {
+	key   string
+	value *jsonNode
+}
+
+// jsonNode is one JSON value.
+//
+// Numbers keep their source text, and objects keep their member order, so a
+// re-emitted body holds the same bytes that prompt caching depends on.
+type jsonNode struct {
+	kind    jsonKind
+	text    string
+	boolean bool
+	members []jsonMember
+	items   []*jsonNode
+}
+
+// parseJSON reads one JSON value. Any trailing data is an error, because a
+// body that this package cannot rewrite in full must not be rewritten at all.
+func parseJSON(body []byte) (*jsonNode, error) {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+
+	node, err := decodeValue(decoder, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return nil, errNotJSON
+	}
+
+	return node, nil
+}
+
+// decodeValue reads the next value from the decoder.
+func decodeValue(decoder *json.Decoder, depth int) (*jsonNode, error) {
+	if depth > maxJSONDepth {
+		return nil, errNotJSON
+	}
+
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, errNotJSON
+	}
+
+	switch value := token.(type) {
+	case json.Delim:
+		switch value {
+		case '{':
+			return decodeObject(decoder, depth+1)
+		case '[':
+			return decodeArray(decoder, depth+1)
+		}
+	case string:
+		return &jsonNode{kind: jsonString, text: value}, nil
+	case json.Number:
+		return &jsonNode{kind: jsonNumber, text: value.String()}, nil
+	case bool:
+		return &jsonNode{kind: jsonBool, boolean: value}, nil
+	case nil:
+		return &jsonNode{kind: jsonNull}, nil
+	}
+
+	return nil, errNotJSON
+}
+
+// decodeObject reads the members of an object after its opening brace.
+func decodeObject(decoder *json.Decoder, depth int) (*jsonNode, error) {
+	node := &jsonNode{kind: jsonObject}
+
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, errNotJSON
+		}
+
+		key, ok := token.(string)
+		if !ok {
+			return nil, errNotJSON
+		}
+
+		value, err := decodeValue(decoder, depth)
+		if err != nil {
+			return nil, err
+		}
+
+		node.members = append(node.members, jsonMember{key: key, value: value})
+	}
+
+	if _, err := decoder.Token(); err != nil {
+		return nil, errNotJSON
+	}
+
+	return node, nil
+}
+
+// decodeArray reads the items of an array after its opening bracket.
+func decodeArray(decoder *json.Decoder, depth int) (*jsonNode, error) {
+	node := &jsonNode{kind: jsonArray}
+
+	for decoder.More() {
+		item, err := decodeValue(decoder, depth)
+		if err != nil {
+			return nil, err
+		}
+
+		node.items = append(node.items, item)
+	}
+
+	if _, err := decoder.Token(); err != nil {
+		return nil, errNotJSON
+	}
+
+	return node, nil
+}
+
+// appendTo renders the node as compact JSON. Key order and number text are
+// kept, so the result differs from the source only in white space and string
+// escapes.
+func (node *jsonNode) appendTo(dst []byte) []byte {
+	switch node.kind {
+	case jsonNull:
+		return append(dst, "null"...)
+	case jsonBool:
+		return appendBool(dst, node.boolean)
+	case jsonNumber:
+		return append(dst, node.text...)
+	case jsonString:
+		return appendJSONString(dst, node.text)
+	case jsonArray:
+		dst = append(dst, '[')
+
+		for index, item := range node.items {
+			if index > 0 {
+				dst = append(dst, ',')
+			}
+
+			dst = item.appendTo(dst)
+		}
+
+		return append(dst, ']')
+	case jsonObject:
+		dst = append(dst, '{')
+
+		for index, member := range node.members {
+			if index > 0 {
+				dst = append(dst, ',')
+			}
+
+			dst = appendJSONString(dst, member.key)
+			dst = append(dst, ':')
+			dst = member.value.appendTo(dst)
+		}
+
+		return append(dst, '}')
+	}
+
+	return dst
+}
+
+// appendBool appends a boolean without fmt, which keeps the renderer cheap.
+func appendBool(dst []byte, value bool) []byte {
+	if value {
+		return append(dst, "true"...)
+	}
+
+	return append(dst, "false"...)
+}
+
+// appendJSONString appends one JSON string with the quotes. The standard
+// encoder escapes both HTML characters and U+2028, which changes bytes the
+// model saw. This escapes only what JSON requires, so a rewritten body stays
+// close to the source.
+func appendJSONString(dst []byte, text string) []byte {
+	const hex = "0123456789abcdef"
+
+	dst = append(dst, '"')
+	start := 0
+
+	for index := 0; index < len(text); {
+		character := text[index]
+		if character < 0x20 || character == '"' || character == '\\' {
+			dst = append(dst, text[start:index]...)
+
+			switch character {
+			case '"':
+				dst = append(dst, '\\', '"')
+			case '\\':
+				dst = append(dst, '\\', '\\')
+			case '\b':
+				dst = append(dst, '\\', 'b')
+			case '\f':
+				dst = append(dst, '\\', 'f')
+			case '\n':
+				dst = append(dst, '\\', 'n')
+			case '\r':
+				dst = append(dst, '\\', 'r')
+			case '\t':
+				dst = append(dst, '\\', 't')
+			default:
+				dst = append(dst, '\\', 'u', '0', '0', hex[character>>4], hex[character&0xf])
+			}
+
+			index++
+			start = index
+
+			continue
+		}
+
+		if character < 0x80 {
+			index++
+
+			continue
+		}
+
+		_, size := utf8.DecodeRuneInString(text[index:])
+		if size == 1 {
+			dst = append(dst, text[start:index]...)
+			dst = append(dst, '\\', 'u', 'f', 'f', 'f', 'd')
+
+			index++
+			start = index
+
+			continue
+		}
+
+		index += size
+	}
+
+	dst = append(dst, text[start:]...)
+
+	return append(dst, '"')
+}
+
+// skipKey reports whether values under a key must stay exactly as they
+// arrived. Changing any of these breaks the API, because the value names
+// something rather than saying something.
+func skipKey(key, value string) bool {
+	if key == "" {
+		return false
+	}
+
+	if strings.HasSuffix(key, "_id") {
+		return true
+	}
+
+	switch key {
+	case "model", "role", "type", "id", "signature", "data", "encrypted_content", "media_type", "cache_control", "name":
+		return true
+	case "url":
+		return strings.HasPrefix(value, "data:")
+	}
+
+	return false
+}
+
+// walk calls visit for every string value in document order. Values under a
+// skipped key are left alone.
+func walk(node *jsonNode, key string, visit func(node *jsonNode)) {
+	switch node.kind {
+	case jsonString:
+		if !skipKey(key, node.text) {
+			visit(node)
+		}
+	case jsonNull, jsonBool, jsonNumber:
+	case jsonArray:
+		for _, item := range node.items {
+			walk(item, key, visit)
+		}
+	case jsonObject:
+		for _, member := range node.members {
+			walk(member.value, member.key, visit)
+		}
+	}
+}
+
+// redactJSON rewrites every string value of a JSON body with one Turns call,
+// so a value that one part of the body asks for is removed from every part.
+func redactJSON(body []byte, session *redact.Session) ([]byte, error) {
+	root, err := parseJSON(body)
+	if err != nil {
+		return nil, err
+	}
+
+	nodes := make([]*jsonNode, 0, 16)
+	values := make([]string, 0, 16)
+
+	walk(root, "", func(node *jsonNode) {
+		nodes = append(nodes, node)
+		values = append(values, node.text)
+	})
+
+	// An untouched body keeps the exact bytes the client sent.
+	if len(values) == 0 {
+		return body, nil
+	}
+
+	redacted, err := session.Turns(values)
+	if err != nil {
+		return nil, err
+	}
+
+	for index, node := range nodes {
+		node.text = redacted[index]
+	}
+
+	return root.appendTo(make([]byte, 0, len(body))), nil
+}
+
+// restoreJSON puts labels back in every string value of a JSON body. A body
+// that cannot be read as JSON comes back unchanged, so an unfamiliar reply is
+// never damaged.
+func restoreJSON(body []byte, session *redact.Session) []byte {
+	root, err := parseJSON(body)
+	if err != nil {
+		return body
+	}
+
+	walk(root, "", func(node *jsonNode) {
+		node.text = session.Restore(node.text)
+	})
+
+	return root.appendTo(make([]byte, 0, len(body)))
+}
