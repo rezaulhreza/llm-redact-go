@@ -6,21 +6,6 @@ import (
 	redact "github.com/rezaulhreza/llm-redact-go"
 )
 
-// maxLabelLength is the longest label the redact package can write. A
-// trailing fragment shorter than this can still become a label.
-var maxLabelLength = func() int {
-	longest := 0
-
-	for _, kind := range redact.Kinds() {
-		length := len(kind.String()) + len("[]_") + 20
-		if length > longest {
-			longest = length
-		}
-	}
-
-	return longest
-}()
-
 // jsonRestorer restores labels inside text that is itself part of a JSON
 // document, such as tool arguments.
 //
@@ -71,7 +56,7 @@ func splitPartialLabel(text string) (head, tail string) {
 	}
 
 	tail = text[start:]
-	if len(tail) > maxLabelLength || !isLabelPrefix(tail[1:]) {
+	if len(tail) > redact.MaxLabelLength() || !isLabelPrefix(tail[1:]) {
 		return text, ""
 	}
 

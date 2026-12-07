@@ -196,3 +196,23 @@ func TestStreamRestorerAcrossTwoLabels(t *testing.T) {
 		t.Errorf("got %q, want the card number", got)
 	}
 }
+
+func TestMaxLabelLength(t *testing.T) {
+	t.Parallel()
+
+	longest := 0
+
+	for _, kind := range Kinds() {
+		if length := len(kind.String()) + len("[]_") + maxLabelDigits; length > longest {
+			longest = length
+		}
+	}
+
+	if got := MaxLabelLength(); got != longest {
+		t.Errorf("MaxLabelLength() = %d, want %d", got, longest)
+	}
+
+	if MaxLabelLength() <= len("[EMAIL_1]") {
+		t.Errorf("MaxLabelLength() = %d, want room for a label with many digits", MaxLabelLength())
+	}
+}

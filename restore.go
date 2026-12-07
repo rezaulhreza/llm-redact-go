@@ -23,6 +23,14 @@ var longestLabel = func() int {
 	return longest
 }()
 
+// MaxLabelLength returns the length of the longest label this package can
+// write, such as [CARD_SECURITY_CODE_1]. A fragment shorter than this can
+// still grow into a label, so a caller that restores a reply in pieces holds
+// back a trailing fragment shorter than this.
+func MaxLabelLength() int {
+	return longestLabel
+}
+
 // Restore returns text with the labels this session wrote replaced by the
 // values they stand for. A label that this session did not write is left as
 // it is.
