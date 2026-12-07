@@ -222,11 +222,12 @@ func TestGatewayForwardsHeaders(t *testing.T) {
 	}
 
 	headers := map[string]string{
-		"Authorization":     "Bearer secret-token",
-		"x-api-key":         "api-key-value",
-		"anthropic-beta":    "oauth-2025-04-20",
-		"anthropic-version": "2023-06-01",
-		"X-Custom":          "kept",
+		"Authorization":            "Bearer secret-token",
+		"x-api-key":                "api-key-value",
+		"anthropic-beta":           "oauth-2025-04-20",
+		"anthropic-version":        "2023-06-01",
+		"x-claude-code-session-id": "session-value",
+		"X-Custom":                 "kept",
 	}
 
 	for key, value := range headers {
