@@ -192,8 +192,24 @@ masked, and 2 when the file is unreadable or the policy blocks a value.
 | Travel documents | Passport numbers, passport machine-readable zones |
 | Secrets | AWS access keys, GitHub, GitLab, OpenAI, Anthropic, Stripe, Slack and Google keys, private keys, JWTs, and values assigned to names such as `password` and `api_key` |
 
-A number is checked against its own check digit where the format has one. A
-digit-only identifier with no check digit needs a nearby word that names it,
+Many identifiers end in a check digit, worked out from the other digits. A
+typo or a random number of the same length almost always fails the check, so
+order numbers and tracking numbers are left alone.
+
+| Check | Used for |
+| --- | --- |
+| [Luhn](https://en.wikipedia.org/wiki/Luhn_algorithm) | Card numbers, Canada SIN, Sweden personnummer |
+| [ISO 7064 mod 97-10](https://en.wikipedia.org/wiki/International_Bank_Account_Number#Validating_the_IBAN) | IBANs |
+| [Verhoeff](https://en.wikipedia.org/wiki/Verhoeff_algorithm) | India Aadhaar |
+| ISO 7064 mod 11,10 | Germany tax ID |
+| Weighted sum, mod 11 | Netherlands BSN, Australia TFN, Brazil CPF |
+| Weighted sum, mod 10 | Poland PESEL, Australia Medicare |
+| Weighted sum, mod 89 | Australia ABN |
+| Mod 97 key | France NIR, Belgium national number |
+| Check letter | Spain DNI and NIE, Italy fiscal code |
+| [ICAO 9303](https://www.icao.int/publications/pages/publication.aspx?docnum=9303) 7-3-1 | Passport machine-readable zones |
+
+A card number must also start like a real card brand. A digit-only identifier with no check digit needs a nearby word that names it,
 such as `SSN` or `Steuer-ID`. A passport number needs a word such as
 `passport` or `Reisepass` near it.
 
