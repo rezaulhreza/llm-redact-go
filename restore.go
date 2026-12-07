@@ -32,6 +32,16 @@ var longestLabel = func() int {
 // pieces comes back as one number, and a value that was typed in capitals
 // comes back in capitals.
 //
+// Restore works from the values of one conversation, which the session keeps
+// in memory. A session that has seen more than one conversation would put the
+// values of one person into the text of another, so use one session per
+// conversation.
+//
+// Any label this session wrote is replaced, even when the user typed it
+// rather than the model, and even when the label appears in a place where it
+// means something else. Text that must keep a label as it is should not be
+// passed through Restore.
+//
 // Restore reads the values kept in memory by the session, so a session that
 // is no longer needed should be discarded.
 func (session *Session) Restore(text string) string {

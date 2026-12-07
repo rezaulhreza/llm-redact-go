@@ -43,10 +43,12 @@
 //
 // # Memory
 //
-// A Session keeps the original values in memory, because Restore needs them.
-// Nothing is written to disk, and no value appears in a Finding or in an
-// error. Discard the Session to discard the originals; a session used only
-// for masking does not need Restore.
+// A Session keeps the original values of its own conversation in memory,
+// because Restore needs them. Never share a session between users, because
+// Restore would hand one person's values to another. Nothing is written to
+// disk, and no value appears in a Finding or in an error. Discard the Session
+// to discard the originals; a session used only for masking does not need
+// Restore.
 //
 // A Session is safe for concurrent use. A Policy is read-only once it has been
 // given to a Session.

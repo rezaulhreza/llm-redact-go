@@ -11,6 +11,10 @@ import (
 //
 // Use one Session per conversation. The same value always gets the same label
 // within a session, and two different values of one kind never share a label.
+// A Session holds the original values of its own conversation in memory, so
+// never share one between users. A shared session would give one person's
+// values to another person through Restore.
+//
 // A Session is safe for concurrent use, so a gateway can redact and restore at
 // the same time.
 type Session struct {
@@ -45,9 +49,14 @@ func (session *Session) Text(text string) (string, error) {
 
 // Turns redacts the turns of a conversation, in order, and returns them.
 //
-// The turns are read together. A card number spoken over several turns gives
-// one label, and an answer in one turn is redacted when the turn before it
-// asked for the value.
+// Pass the whole conversation in one call. A gateway sends the full history
+// with each request, and the turns are read together, so a card number spoken
+// over several turns gives one label, and an answer in one turn is redacted
+// when the turn before it asked for the value.
+//
+// Calling Turns again with the same turns appends their findings a second
+// time. That is harmless for the text, which does not change on a second pass,
+// but the finding list grows, so pass the history once and keep the result.
 //
 // It returns a *BlockedError when the policy blocks a kind that the turns
 // hold. The turns are then nil, and the session is not changed.
