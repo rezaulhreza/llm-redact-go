@@ -323,3 +323,128 @@ func TestEuropeanIdentifiersAreRemoved(t *testing.T) {
 		}
 	}
 }
+
+// TestAustraliaTFNValid checks the weighted check of a tax file number, in
+// both lengths.
+func TestAustraliaTFNValid(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]bool{
+		"123456782": true,
+		"12345678":  false,
+		"123456783": false,
+	}
+	for digits, want := range cases {
+		if got := australiaTFNValid(digits); got != want {
+			t.Errorf("australiaTFNValid(%q) = %t, want %t", digits, got, want)
+		}
+	}
+}
+
+// TestAustraliaMedicareValid checks the check digit of a Medicare number.
+func TestAustraliaMedicareValid(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]bool{
+		"2123456701": true,
+		"2123456721": false,
+		"1123456701": false, // a first digit outside the issued range
+	}
+	for digits, want := range cases {
+		if got := australiaMedicareValid(digits); got != want {
+			t.Errorf("australiaMedicareValid(%q) = %t, want %t", digits, got, want)
+		}
+	}
+}
+
+// TestAustraliaABNValid checks the modulus 89 check on the ATO's own
+// published number.
+func TestAustraliaABNValid(t *testing.T) {
+	t.Parallel()
+
+	if !australiaABNValid("51824753556") {
+		t.Error("the published example ABN did not pass")
+	}
+
+	if australiaABNValid("51824753557") {
+		t.Error("a broken ABN passed")
+	}
+}
+
+// TestIndiaAadhaarValid checks the Verhoeff check digit.
+func TestIndiaAadhaarValid(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]bool{
+		"234567890124": true,
+		"234567890120": false,
+		"134567890124": false, // Aadhaar numbers do not start with 1
+	}
+	for digits, want := range cases {
+		if got := indiaAadhaarValid(digits); got != want {
+			t.Errorf("indiaAadhaarValid(%q) = %t, want %t", digits, got, want)
+		}
+	}
+}
+
+// TestIndiaPANValid checks the shape of a PAN.
+func TestIndiaPANValid(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]bool{
+		"ABCDE1234F": true,
+		"ABCD1234F":  false,
+		"ABCDE12345": false,
+	}
+	for value, want := range cases {
+		if got := indiaPANValid(value); got != want {
+			t.Errorf("indiaPANValid(%q) = %t, want %t", value, got, want)
+		}
+	}
+}
+
+// TestBrazilCPFValid checks the two check digits.
+func TestBrazilCPFValid(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]bool{
+		"11144477735": true,
+		"11144477736": false,
+		"00000000000": false,
+	}
+	for digits, want := range cases {
+		if got := brazilCPFValid(digits); got != want {
+			t.Errorf("brazilCPFValid(%q) = %t, want %t", digits, got, want)
+		}
+	}
+}
+
+// TestSouthernIdentifiersAreRemoved checks each identifier in text, with and
+// without the context word it needs.
+func TestSouthernIdentifiersAreRemoved(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"TFN 123 456 782":        "TFN [AU_TFN_1]",
+		"TFN 123 456 783":        "TFN 123 456 783",
+		"Reference 123456782":    "Reference 123456782",
+		"Medicare 2123 45670 1":  "Medicare [AU_MEDICARE_1]",
+		"Medicare 2123 45672 1":  "Medicare 2123 45672 1",
+		"Reference 2123456701":   "Reference 2123456701",
+		"ABN 51 824 753 556":     "ABN [AU_ABN_1]",
+		"ABN 51 824 753 557":     "ABN 51 824 753 557",
+		"Aadhaar 2345 6789 0124": "Aadhaar [IN_AADHAAR_1]",
+		"Aadhaar 2345 6789 0120": "Aadhaar 2345 6789 0120",
+		"Reference 234567890124": "Reference 234567890124",
+		"PAN ABCDE1234F":         "PAN [IN_PAN_1]",
+		"PAN ABCD1234F":          "PAN ABCD1234F",
+		"CPF 111.444.777-35":     "CPF [BR_CPF_1]",
+		"CPF 111.444.777-36":     "CPF 111.444.777-36",
+		"Reference 11144477735":  "Reference 11144477735",
+	}
+	for input, want := range cases {
+		if got := mustText(t, input); got != want {
+			t.Errorf("Text(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

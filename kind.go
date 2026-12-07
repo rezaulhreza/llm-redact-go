@@ -56,6 +56,12 @@ const (
 	PolandPESEL           Kind = "pl_pesel"
 	SwedenPersonalNumber  Kind = "se_personnummer"
 	BelgiumNationalNumber Kind = "be_national_number"
+	AustraliaTFN          Kind = "au_tfn"
+	AustraliaMedicare     Kind = "au_medicare"
+	AustraliaABN          Kind = "au_abn"
+	IndiaAadhaar          Kind = "in_aadhaar"
+	IndiaPAN              Kind = "in_pan"
+	BrazilCPF             Kind = "br_cpf"
 )
 
 // NationalIDs lists every national identifier that this package finds. Do
@@ -74,6 +80,12 @@ var NationalIDs = []Kind{
 	PolandPESEL,
 	SwedenPersonalNumber,
 	BelgiumNationalNumber,
+	AustraliaTFN,
+	AustraliaMedicare,
+	AustraliaABN,
+	IndiaAadhaar,
+	IndiaPAN,
+	BrazilCPF,
 }
 
 // personalKinds lists the personal data that is not tied to one country.

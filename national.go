@@ -190,6 +190,67 @@ var nationalRules = []idRule{
 		context:      belgiumNationalNumberContext,
 		groupedAlone: true,
 	},
+	// An Australian tax file number, eight or nine digits with a weighted
+	// check. It is often written as three groups, and the plain form needs a
+	// context word. See the ATO specification for the tax file number.
+	{
+		kind:      AustraliaTFN,
+		pattern:   regexp.MustCompile(`\b[0-9]{3} ?[0-9]{3} ?[0-9]{2,3}\b`),
+		normalise: digitsOnly,
+		valid:     australiaTFNValid,
+		context:   australiaTFNContext,
+	},
+	// An Australian Medicare number, usually ten digits with the issue digit
+	// after them. The ninth digit is a check digit. Ten digits alone look
+	// like a reference, so a context word is required.
+	{
+		kind:      AustraliaMedicare,
+		pattern:   regexp.MustCompile(`\b[2-6][0-9]{3} ?[0-9]{5} ?[0-9](?: ?[0-9])?\b`),
+		normalise: digitsOnly,
+		valid:     australiaMedicareValid,
+		context:   australiaMedicareContext,
+	},
+	// An Australian business number, eleven digits with a weighted check
+	// against modulus 89. See the ATO ABN specification.
+	{
+		kind:      AustraliaABN,
+		pattern:   regexp.MustCompile(`\b[0-9]{2} ?[0-9]{3} ?[0-9]{3} ?[0-9]{3}\b`),
+		normalise: digitsOnly,
+		valid:     australiaABNValid,
+	},
+	// An Indian Aadhaar number, twelve digits with a Verhoeff check digit.
+	// Twelve digits alone are too common, so a context word is required.
+	// See the UIDAI specification.
+	{
+		kind:      IndiaAadhaar,
+		pattern:   regexp.MustCompile(`\b[2-9][0-9]{3} ?[0-9]{4} ?[0-9]{4}\b`),
+		normalise: digitsOnly,
+		valid:     indiaAadhaarValid,
+		context:   indiaAadhaarContext,
+	},
+	// An Indian permanent account number, five letters, four digits and a
+	// letter. It has no check digit, but the shape is distinctive.
+	{
+		kind:      IndiaPAN,
+		pattern:   regexp.MustCompile(`(?i)\b[A-Z]{5}[0-9]{4}[A-Z]\b`),
+		normalise: compactID,
+		valid:     indiaPANValid,
+	},
+	// A Brazilian CPF in its written form, with dots and a dash.
+	{
+		kind:      BrazilCPF,
+		pattern:   regexp.MustCompile(`\b[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}\b`),
+		normalise: digitsOnly,
+		valid:     brazilCPFValid,
+	},
+	// A CPF written as eleven plain digits, which needs a context word.
+	{
+		kind:      BrazilCPF,
+		pattern:   regexp.MustCompile(`\b[0-9]{11}\b`),
+		normalise: digitsOnly,
+		valid:     brazilCPFValid,
+		context:   brazilCPFContext,
+	},
 }
 
 var (
@@ -213,6 +274,14 @@ var (
 	swedenPersonalNumberContext = regexp.MustCompile(`(?i)\b(?:personnummer|samordningsnummer)\b`)
 	// "rijksregisternummer", "registre national", "national number".
 	belgiumNationalNumberContext = regexp.MustCompile(`(?i)\b(?:rijksregisternummer|registre\s+national|national\s+number)\b`)
+	// "TFN" and "tax file number".
+	australiaTFNContext = regexp.MustCompile(`(?i)\b(?:tfn|tax\s+file\s+number)\b`)
+	// "Medicare" and "Medicare number".
+	australiaMedicareContext = regexp.MustCompile(`(?i)\bmedicare\b`)
+	// "Aadhaar", "Aadhar" and "UIDAI".
+	indiaAadhaarContext = regexp.MustCompile(`(?i)\b(?:aadhaar|aadhar|uidai)\b`)
+	// "CPF".
+	brazilCPFContext = regexp.MustCompile(`(?i)\bcpf\b`)
 )
 
 // nationalIDs finds national identifiers in every turn.
@@ -585,4 +654,182 @@ func matchesMod97(number int64, check int) bool {
 func compactID(value string) string {
 	replacer := strings.NewReplacer(" ", "", "-", "", ".", "")
 	return strings.ToUpper(replacer.Replace(value))
+}
+
+// australiaTFNValid reports whether digits is an Australian tax file number.
+// The weighted sum of the nine digits, with the weights 1, 4, 3, 7, 5, 8, 6,
+// 9 and 10, is a multiple of 11. An eight digit number is read with a leading
+// zero, which has no effect on the sum.
+func australiaTFNValid(digits string) bool {
+	if len(digits) != 8 && len(digits) != 9 {
+		return false
+	}
+
+	if !isASCIIDigits(digits) {
+		return false
+	}
+
+	digits = strings.Repeat("0", 9-len(digits)) + digits
+	weights := []int{1, 4, 3, 7, 5, 8, 6, 9, 10}
+
+	sum := 0
+	for index, weight := range weights {
+		sum += int(digits[index]-'0') * weight
+	}
+
+	return sum%11 == 0
+}
+
+// australiaMedicareValid reports whether digits is an Australian Medicare
+// number. The ninth digit is a check digit over the first eight with the
+// weights 1, 3, 7, 9, 1, 3, 7 and 9, so the first nine digits sum to a
+// multiple of ten. A tenth digit is the issue number and a eleventh digit is
+// the number of the person on the card.
+func australiaMedicareValid(digits string) bool {
+	if len(digits) != 10 && len(digits) != 11 {
+		return false
+	}
+
+	if !isASCIIDigits(digits) {
+		return false
+	}
+
+	weights := []int{1, 3, 7, 9, 1, 3, 7, 9, 1}
+
+	sum := 0
+	for index, weight := range weights {
+		sum += int(digits[index]-'0') * weight
+	}
+
+	return sum%10 == 0
+}
+
+// australiaABNValid reports whether digits is an Australian business number.
+// The first digit is reduced by one, then the digits are weighted by 10, 1, 3,
+// 5, 7, 9, 11, 13, 15, 17 and 19, and the sum is a multiple of 89.
+func australiaABNValid(digits string) bool {
+	if len(digits) != 11 || !isASCIIDigits(digits) {
+		return false
+	}
+
+	weights := []int{10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19}
+	sum := 0
+
+	for index, weight := range weights {
+		digit := int(digits[index] - '0')
+		if index == 0 {
+			digit--
+		}
+
+		sum += digit * weight
+	}
+
+	return sum%89 == 0
+}
+
+// The Verhoeff tables. The check is a dihedral group of order 10, which
+// catches every single digit error and every transposition of two digits.
+var (
+	verhoeffMultiplication = [10][10]int{
+		{0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
+		{1, 2, 3, 4, 0, 6, 7, 8, 9, 5},
+		{2, 3, 4, 0, 1, 7, 8, 9, 5, 6},
+		{3, 4, 0, 1, 2, 8, 9, 5, 6, 7},
+		{4, 0, 1, 2, 3, 9, 5, 6, 7, 8},
+		{5, 9, 8, 7, 6, 0, 4, 3, 2, 1},
+		{6, 5, 9, 8, 7, 1, 0, 4, 3, 2},
+		{7, 6, 5, 9, 8, 2, 1, 0, 4, 3},
+		{8, 7, 6, 5, 9, 3, 2, 1, 0, 4},
+		{9, 8, 7, 6, 5, 4, 3, 2, 1, 0},
+	}
+	verhoeffPermutation = [8][10]int{
+		{0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
+		{1, 5, 7, 6, 2, 8, 3, 0, 9, 4},
+		{5, 8, 0, 3, 7, 9, 6, 1, 4, 2},
+		{8, 9, 1, 6, 0, 4, 3, 5, 2, 7},
+		{9, 4, 5, 3, 1, 2, 6, 8, 7, 0},
+		{4, 2, 8, 6, 5, 7, 3, 9, 0, 1},
+		{2, 7, 9, 3, 8, 0, 6, 4, 1, 5},
+		{7, 0, 4, 6, 9, 1, 3, 2, 5, 8},
+	}
+)
+
+// indiaAadhaarValid reports whether digits is an Aadhaar number. The last
+// digit is a Verhoeff check digit over the twelve digits, and the first digit
+// cannot be zero or one.
+func indiaAadhaarValid(digits string) bool {
+	if len(digits) != 12 || !isASCIIDigits(digits) || digits[0] == '0' || digits[0] == '1' {
+		return false
+	}
+
+	check := 0
+
+	for index := range len(digits) {
+		digit := int(digits[len(digits)-1-index] - '0')
+		check = verhoeffMultiplication[check][verhoeffPermutation[index%8][digit]]
+	}
+
+	return check == 0
+}
+
+// indiaPANValid reports whether value has the shape of an Indian permanent
+// account number, which is five letters, four digits and a letter. The format
+// is the only check that a PAN has.
+func indiaPANValid(value string) bool {
+	if len(value) != 10 {
+		return false
+	}
+
+	for index := range 5 {
+		if value[index] < 'A' || value[index] > 'Z' {
+			return false
+		}
+	}
+
+	for index := 5; index < 9; index++ {
+		if value[index] < '0' || value[index] > '9' {
+			return false
+		}
+	}
+
+	return value[9] >= 'A' && value[9] <= 'Z'
+}
+
+// brazilCPFValid reports whether digits is a Brazilian CPF. The last two
+// digits are check digits, each computed from the digits before it, and a
+// number of eleven equal digits is not a CPF.
+func brazilCPFValid(digits string) bool {
+	if len(digits) != 11 || !isASCIIDigits(digits) || allSameDigit(digits) {
+		return false
+	}
+
+	for _, length := range []int{9, 10} {
+		sum := 0
+		for index := range length {
+			sum += int(digits[index]-'0') * (length + 1 - index)
+		}
+
+		check := sum * 10 % 11
+		if check == 10 {
+			check = 0
+		}
+
+		if check != int(digits[length]-'0') {
+			return false
+		}
+	}
+
+	return true
+}
+
+// allSameDigit reports whether every character of digits is the same, as in
+// 11111111111.
+func allSameDigit(digits string) bool {
+	for index := 1; index < len(digits); index++ {
+		if digits[index] != digits[0] {
+			return false
+		}
+	}
+
+	return true
 }

@@ -29,7 +29,8 @@
 // only when its check digit is right, and a number without a check digit also
 // needs a context word such as "SSN" or "Steuer-ID" near it. The kinds cover
 // the United Kingdom, the United States, Canada, Germany, France, Spain,
-// Italy, the Netherlands, Poland, Sweden and Belgium.
+// Italy, the Netherlands, Poland, Sweden, Belgium, Australia, India and
+// Brazil.
 //
 // It does not find names, street addresses, or US ZIP codes, which are too
 // short and too common to recognise without a language model.

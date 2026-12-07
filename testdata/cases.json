@@ -710,6 +710,148 @@
     "blocked": false
   },
   {
+    "name": "australian tfn with a context word",
+    "input": "TFN 123 456 782",
+    "output": "TFN [AU_TFN_1]",
+    "findings": [
+      {
+        "kind": "au_tfn",
+        "label": "[AU_TFN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "australian tfn with a broken check digit",
+    "input": "TFN 123 456 783",
+    "output": "TFN 123 456 783",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "australian tfn without a context word",
+    "input": "Reference 123456782",
+    "output": "Reference 123456782",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "australian medicare number with a context word",
+    "input": "Medicare 2123 45670 1",
+    "output": "Medicare [AU_MEDICARE_1]",
+    "findings": [
+      {
+        "kind": "au_medicare",
+        "label": "[AU_MEDICARE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "australian medicare number with a broken check digit",
+    "input": "Medicare 2123 45672 1",
+    "output": "Medicare 2123 45672 1",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "australian medicare number without a context word",
+    "input": "Reference 2123456701",
+    "output": "Reference 2123456701",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "australian abn",
+    "input": "ABN 51 824 753 556",
+    "output": "ABN [AU_ABN_1]",
+    "findings": [
+      {
+        "kind": "au_abn",
+        "label": "[AU_ABN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "australian abn with a broken check digit",
+    "input": "ABN 51 824 753 557",
+    "output": "ABN 51 824 753 557",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "indian aadhaar with a context word",
+    "input": "Aadhaar 2345 6789 0124",
+    "output": "Aadhaar [IN_AADHAAR_1]",
+    "findings": [
+      {
+        "kind": "in_aadhaar",
+        "label": "[IN_AADHAAR_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "indian aadhaar with a broken check digit",
+    "input": "Aadhaar 2345 6789 0120",
+    "output": "Aadhaar 2345 6789 0120",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "indian aadhaar without a context word",
+    "input": "Reference 234567890124",
+    "output": "Reference 234567890124",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "indian pan",
+    "input": "PAN ABCDE1234F",
+    "output": "PAN [IN_PAN_1]",
+    "findings": [
+      {
+        "kind": "in_pan",
+        "label": "[IN_PAN_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "indian pan with a wrong shape",
+    "input": "PAN ABCD1234F",
+    "output": "PAN ABCD1234F",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "brazilian cpf",
+    "input": "CPF 111.444.777-35",
+    "output": "CPF [BR_CPF_1]",
+    "findings": [
+      {
+        "kind": "br_cpf",
+        "label": "[BR_CPF_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "brazilian cpf with a broken check digit",
+    "input": "CPF 111.444.777-36",
+    "output": "CPF 111.444.777-36",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "brazilian cpf without a context word",
+    "input": "Reference 11144477735",
+    "output": "Reference 11144477735",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "date of birth in figures",
     "input": "My date of birth is 12/03/1985",
     "output": "My date of birth is [DATE_OF_BIRTH_1]",
