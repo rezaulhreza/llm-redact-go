@@ -94,7 +94,7 @@ func passesIBANChecksum(iban string) bool {
 var phoneDigits = regexp.MustCompile(`^(?:0[1-9][0-9]{8,9}|00[1-9][0-9]{7,12}|44[1-9][0-9]{8,9})$`)
 var ukCountryCode = regexp.MustCompile(`^(?:00)?44`)
 
-// phones removes UK numbers (07700 900123, +44 7700 900123, 0044 …) and any
+// phones removes UK numbers (07700 900123, +44 7700 900123, 0044 ...) and any
 // number given with a leading +, typed or read out.
 func (st *scan) phones() {
 	for turn := range st.turns {
