@@ -1,0 +1,314 @@
+package office
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+
+	redact "github.com/rezaulhreza/llm-redact-go"
+)
+
+// entry is one file in a test archive.
+type entry struct {
+	name string
+	data string
+}
+
+// buildZip writes the entries in order.
+func buildZip(tb testing.TB, entries []entry) []byte {
+	tb.Helper()
+
+	var buffer bytes.Buffer
+
+	writer := zip.NewWriter(&buffer)
+
+	for _, item := range entries {
+		file, err := writer.Create(item.name)
+		if err != nil {
+			tb.Fatalf("Create(%q) error = %v", item.name, err)
+		}
+
+		if _, err := file.Write([]byte(item.data)); err != nil {
+			tb.Fatalf("Write(%q) error = %v", item.name, err)
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		tb.Fatalf("Close() error = %v", err)
+	}
+
+	return buffer.Bytes()
+}
+
+// archiveEntry returns one entry from a zip.
+func archiveEntry(t *testing.T, document []byte, name string) []byte {
+	t.Helper()
+
+	reader, err := zip.NewReader(bytes.NewReader(document), int64(len(document)))
+	if err != nil {
+		t.Fatalf("NewReader() error = %v", err)
+	}
+
+	for _, file := range reader.File {
+		if file.Name != name {
+			continue
+		}
+
+		read, err := file.Open()
+		if err != nil {
+			t.Fatalf("Open(%q) error = %v", name, err)
+		}
+
+		data, err := io.ReadAll(read)
+		_ = read.Close()
+
+		if err != nil {
+			t.Fatalf("ReadAll(%q) error = %v", name, err)
+		}
+
+		return data
+	}
+
+	t.Fatalf("entry %q is missing", name)
+
+	return nil
+}
+
+// archiveRaw returns the raw compressed bytes of one entry.
+func archiveRaw(t *testing.T, document []byte, name string) []byte {
+	t.Helper()
+
+	reader, err := zip.NewReader(bytes.NewReader(document), int64(len(document)))
+	if err != nil {
+		t.Fatalf("NewReader() error = %v", err)
+	}
+
+	for _, file := range reader.File {
+		if file.Name != name {
+			continue
+		}
+
+		read, err := file.OpenRaw()
+		if err != nil {
+			t.Fatalf("OpenRaw(%q) error = %v", name, err)
+		}
+
+		data, err := io.ReadAll(read)
+		if err != nil {
+			t.Fatalf("ReadAll(%q) error = %v", name, err)
+		}
+
+		return data
+	}
+
+	t.Fatalf("entry %q is missing", name)
+
+	return nil
+}
+
+// wordContentTypes is the content types part of a Word file.
+const wordContentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`
+
+// wordDocument holds the runs that a Word file needs.
+const wordDocument = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:r><w:t>Contact sam</w:t></w:r><w:r><w:t>@exa</w:t></w:r><w:r><w:t>mple.com please</w:t></w:r></w:p>
+<w:p><w:r><w:t>What is your passport number?</w:t></w:r></w:p>
+<w:p><w:r><w:t>AB1234567</w:t></w:r></w:p>
+</w:body></w:document>`
+
+// wordFixture builds a Word document with a header, a comment, properties
+// and an untouched image.
+func wordFixture(t *testing.T) []byte {
+	t.Helper()
+
+	return buildZip(t, []entry{
+		{name: "[Content_Types].xml", data: wordContentTypes},
+		{name: "word/document.xml", data: wordDocument},
+		{name: "word/header1.xml", data: `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>sam@example.com</w:t></w:r></w:p></w:hdr>`},
+		{name: "word/comments.xml", data: `<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment><w:p><w:r><w:t>ask sam@example.com</w:t></w:r></w:p></w:comment></w:comments>`},
+		{name: "docProps/core.xml", data: `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Sam &lt;sam@example.com&gt;</dc:creator><cp:lastModifiedBy>sam@example.com</cp:lastModifiedBy><dc:title>Report</dc:title></cp:coreProperties>`},
+		{name: "word/media/image1.png", data: "not really a png"},
+		{name: "word/styles.xml", data: `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`},
+	})
+}
+
+func TestDetect(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		document []byte
+		want     Format
+		ok       bool
+	}{
+		{name: "word", document: wordFixture(t), want: Word, ok: true},
+		{name: "plain zip", document: buildZip(t, []entry{{name: "a.txt", data: "hello"}}), ok: false},
+		{name: "garbage", document: []byte("not a zip"), ok: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := Detect(test.document)
+			if ok != test.ok {
+				t.Fatalf("Detect() ok = %v, want %v", ok, test.ok)
+			}
+
+			if got != test.want {
+				t.Errorf("Detect() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestRedactWord(t *testing.T) {
+	t.Parallel()
+
+	document := wordFixture(t)
+	session := redact.NewPolicy().Session()
+
+	output, err := Redact(session, document)
+	if err != nil {
+		t.Fatalf("Redact() error = %v", err)
+	}
+
+	body := string(archiveEntry(t, output, "word/document.xml"))
+
+	if strings.Contains(body, "sam@example.com") {
+		t.Errorf("document holds the email: %s", body)
+	}
+
+	if !strings.Contains(body, "[EMAIL_1]") {
+		t.Errorf("document holds no email label: %s", body)
+	}
+
+	if !strings.Contains(body, "[PASSPORT_1]") {
+		t.Errorf("document holds no passport label: %s", body)
+	}
+
+	// The label belongs to the first run it touches, and the third run keeps
+	// its leading space with xml:space.
+	if !strings.Contains(body, "<w:r><w:t>Contact [EMAIL_1]</w:t></w:r>") {
+		t.Errorf("label is not in the first run: %s", body)
+	}
+
+	if !strings.Contains(body, `<w:t xml:space="preserve"> please</w:t>`) {
+		t.Errorf("third run lost its leading space: %s", body)
+	}
+
+	for _, name := range []string{"word/header1.xml", "word/comments.xml", "docProps/core.xml"} {
+		part := string(archiveEntry(t, output, name))
+		if strings.Contains(part, "sam@example.com") {
+			t.Errorf("%s holds the email: %s", name, part)
+		}
+
+		if !strings.Contains(part, "[EMAIL_1]") {
+			t.Errorf("%s holds no label: %s", name, part)
+		}
+	}
+
+	// Untouched entries keep their bytes.
+	if got, want := archiveRaw(t, output, "word/media/image1.png"), archiveRaw(t, document, "word/media/image1.png"); !bytes.Equal(got, want) {
+		t.Error("the image entry changed")
+	}
+
+	checkEntries(t, document, output)
+}
+
+// checkEntries asserts that the names and order of entries did not change.
+func checkEntries(t *testing.T, before, after []byte) {
+	t.Helper()
+
+	first, err := zip.NewReader(bytes.NewReader(before), int64(len(before)))
+	if err != nil {
+		t.Fatalf("NewReader() error = %v", err)
+	}
+
+	second, err := zip.NewReader(bytes.NewReader(after), int64(len(after)))
+	if err != nil {
+		t.Fatalf("NewReader() error = %v", err)
+	}
+
+	if len(first.File) != len(second.File) {
+		t.Fatalf("entries = %d, want %d", len(second.File), len(first.File))
+	}
+
+	for index := range first.File {
+		if first.File[index].Name != second.File[index].Name {
+			t.Errorf("entry %d = %q, want %q", index, second.File[index].Name, first.File[index].Name)
+		}
+
+		if first.File[index].Method != second.File[index].Method {
+			t.Errorf("entry %q method = %d, want %d", first.File[index].Name, second.File[index].Method, first.File[index].Method)
+		}
+	}
+}
+
+func TestRedactSafety(t *testing.T) {
+	t.Parallel()
+
+	document := wordFixture(t)
+
+	if _, err := RedactWithOptions(redact.NewPolicy().Session(), document, Options{MaxUncompressed: 10}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("small limit error = %v, want ErrTooLarge", err)
+	}
+
+	if _, err := RedactWithOptions(redact.NewPolicy().Session(), document, Options{MaxEntries: 2}); !errors.Is(err, ErrTooManyEntries) {
+		t.Errorf("small entry limit error = %v, want ErrTooManyEntries", err)
+	}
+
+	unsafe := buildZip(t, []entry{
+		{name: "[Content_Types].xml", data: wordContentTypes},
+		{name: "../evil.xml", data: "x"},
+	})
+
+	if _, err := Redact(redact.NewPolicy().Session(), unsafe); !errors.Is(err, ErrUnsafePath) {
+		t.Errorf("unsafe path error = %v, want ErrUnsafePath", err)
+	}
+
+	if _, err := Redact(redact.NewPolicy().Session(), buildZip(t, []entry{{name: "a.txt", data: "x"}})); !errors.Is(err, ErrNotOffice) {
+		t.Errorf("plain zip error = %v, want ErrNotOffice", err)
+	}
+}
+
+func TestRedactBlockedPassesThrough(t *testing.T) {
+	t.Parallel()
+
+	document := wordFixture(t)
+	session := redact.NewPolicy().Block(redact.Email).Session()
+
+	_, err := Redact(session, document)
+
+	var blocked *redact.BlockedError
+	if !errors.As(err, &blocked) {
+		t.Fatalf("Redact() error = %v, want *redact.BlockedError", err)
+	}
+}
+
+func TestRedactUnchangedReturnsInput(t *testing.T) {
+	t.Parallel()
+
+	document := buildZip(t, []entry{
+		{name: "[Content_Types].xml", data: wordContentTypes},
+		{name: "word/document.xml", data: `<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>nothing here</w:t></w:r></w:p></w:body></w:document>`},
+	})
+
+	output, err := Redact(redact.NewPolicy().Session(), document)
+	if err != nil {
+		t.Fatalf("Redact() error = %v", err)
+	}
+
+	if !bytes.Equal(output, document) {
+		t.Error("an unchanged document was rewritten")
+	}
+}
