@@ -1,0 +1,15 @@
+dataset,mode,kind,tp,fp,fn,precision,recall,f1,f2
+ai4privacy-openpii,exact,overall,8546,1120,7801,0.8841,0.5228,0.6571,0.5693
+ai4privacy-openpii,exact,card_number,154,26,2162,0.8556,0.0665,0.1234,0.0815
+ai4privacy-openpii,exact,email,5258,186,195,0.9658,0.9642,0.9650,0.9646
+ai4privacy-openpii,exact,phone,2825,825,1232,0.7740,0.6963,0.7331,0.7106
+ai4privacy-openpii,exact,postcode,10,29,3021,0.2564,0.0033,0.0065,0.0041
+ai4privacy-openpii,exact,us_ssn,0,41,0,0.0000,0.0000,0.0000,0.0000
+ai4privacy-openpii,exact,passport,299,54,1191,0.8470,0.2007,0.3245,0.2368
+ai4privacy-openpii,overlap,overall,9234,432,7113,0.9553,0.5649,0.7100,0.6152
+ai4privacy-openpii,overlap,card_number,157,23,2159,0.8722,0.0678,0.1258,0.0831
+ai4privacy-openpii,overlap,email,5434,10,19,0.9982,0.9965,0.9973,0.9968
+ai4privacy-openpii,overlap,phone,3324,326,733,0.9107,0.8193,0.8626,0.8361
+ai4privacy-openpii,overlap,postcode,20,19,3011,0.5128,0.0066,0.0130,0.0082
+ai4privacy-openpii,overlap,us_ssn,0,41,0,0.0000,0.0000,0.0000,0.0000
+ai4privacy-openpii,overlap,passport,299,54,1191,0.8470,0.2007,0.3245,0.2368
