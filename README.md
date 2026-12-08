@@ -1,5 +1,8 @@
 # llm-redact
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/rezaulhreza/llm-redact-go.svg)](https://pkg.go.dev/github.com/rezaulhreza/llm-redact-go)
+[![CI](https://github.com/rezaulhreza/llm-redact-go/actions/workflows/ci.yml/badge.svg)](https://github.com/rezaulhreza/llm-redact-go/actions/workflows/ci.yml)
+
 Redacts personal data and secrets from LLM requests, then puts the real values
 back in the reply. A Go library and a local proxy.
 
@@ -31,7 +34,8 @@ go install github.com/rezaulhreza/llm-redact-go/cmd/llm-redact@latest
 ```
 
 Release binaries for Linux, macOS and Windows are on the
-[releases page](https://github.com/rezaulhreza/llm-redact-go/releases).
+[releases page](https://github.com/rezaulhreza/llm-redact-go/releases). The API
+reference is on [pkg.go.dev](https://pkg.go.dev/github.com/rezaulhreza/llm-redact-go).
 
 ## Library
 
