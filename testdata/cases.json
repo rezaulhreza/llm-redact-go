@@ -1207,6 +1207,18 @@
     "blocked": false
   },
   {
+    "name": "social security number is not cut from a phone number",
+    "input": "SSN on file, call 0207 946 0958",
+    "output": "SSN on file, call [PHONE_1]",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "uk postcode",
     "input": "Deliver to SW1A 1AA",
     "output": "Deliver to [POSTCODE_1]",

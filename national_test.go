@@ -1,6 +1,10 @@
 package redact
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 // TestNationalInsuranceNumbersAreRemoved checks the allowed prefixes, and
 // that the prefixes HMRC never issues are left alone.
@@ -114,6 +118,37 @@ func TestNationalIdentifiersAreRemoved(t *testing.T) {
 		if got := mustText(t, input); got != want {
 			t.Errorf("Text(%q) = %q, want %q", input, got, want)
 		}
+	}
+}
+
+// TestAnIdentifierIsNotCutFromALongerRun checks that nine digits of a longer
+// number are never taken for a social security number. The answer window ends
+// at a fixed number of bytes, so a phone number that starts near the end is
+// cut at a different point as the padding grows. No cut may leave nine digits
+// that pass the social security check.
+func TestAnIdentifierIsNotCutFromALongerRun(t *testing.T) {
+	t.Parallel()
+
+	for pad := range 24 {
+		t.Run(fmt.Sprintf("padding %d", pad), func(t *testing.T) {
+			t.Parallel()
+
+			// The filler words only move the phone number across the end of
+			// the window.
+			input := "SSN on file" + strings.Repeat(" here", pad) + " and a phone to call 0207 946 0958."
+			want := strings.Replace(input, "0207 946 0958", "[PHONE_1]", 1)
+
+			if got := mustText(t, input); got != want {
+				t.Errorf("Text(%q) = %q, want %q", input, got, want)
+			}
+		})
+	}
+
+	const input = "My SSN is 078-05-1120 and my phone is 0207 946 0958."
+
+	want := "My SSN is [US_SSN_1] and my phone is [PHONE_1]."
+	if got := mustText(t, input); got != want {
+		t.Errorf("Text(%q) = %q, want %q", input, got, want)
 	}
 }
 

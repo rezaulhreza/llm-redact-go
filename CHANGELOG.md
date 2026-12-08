@@ -13,6 +13,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   a phone number.
 - A number written after an account label is no longer reported as a phone
   number.
+- A social security number is no longer taken from the first nine digits of a
+  phone number. An answer window now ends at the end of the run of numbers, so
+  a value is never cut out of a longer one.
 
 ## [0.3.0] - 2026-12-08
 

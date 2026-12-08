@@ -238,7 +238,7 @@ func (st *scan) askedInTurn(asked request, turn int) {
 	text := st.masked(turn)
 	for _, question := range asked.question.FindAllStringIndex(text, -1) {
 		after := question[1]
-		region := slice(text, after, after+requestWindow)
+		region := st.windowAfter(turn, after, requestWindow)
 		// A label that this session wrote means the value is already
 		// redacted, so the answer is not looked at again. A label the user
 		// typed does not count, because the session does not know its value.
@@ -253,6 +253,23 @@ func (st *scan) askedInTurn(asked request, turn int) {
 
 		st.answerInNextTurn(asked, turn)
 	}
+}
+
+// windowAfter returns the text after a question up to size bytes, but never
+// in the middle of a run of numbers. A finder that reads part of a run can
+// take nine digits of a phone number for a social security number, so the
+// window always ends where the run ends.
+func (st *scan) windowAfter(turn, from, size int) string {
+	end := from + size
+
+	for _, each := range st.runsOf(turn) {
+		if each.start < end && end < each.end {
+			end = each.end
+			break
+		}
+	}
+
+	return slice(st.masked(turn), from, end)
 }
 
 // answersAccount reports whether the number at start is the answer to an
@@ -287,7 +304,7 @@ func (st *scan) answerInNextTurn(asked request, turn int) {
 		return
 	}
 
-	next := slice(st.masked(turn+1), 0, answerWindow)
+	next := st.windowAfter(turn+1, 0, answerWindow)
 	if st.wroteLabelIn(asked.kind, slice(st.turns[turn+1].text, 0, answerWindow)) {
 		return
 	}
