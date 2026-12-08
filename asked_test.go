@@ -58,6 +58,52 @@ func TestNumbersAreKeptWithoutAQuestion(t *testing.T) {
 	}
 }
 
+// TestAccountNumbersAreNotDates checks that a date in the words after an
+// account question is not taken for the account number.
+func TestAccountNumbersAreNotDates(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "a date after the answer",
+			input: "Account number 12345678, effective 15.08.2026.",
+			want:  "Account number [ACCOUNT_NUMBER_1], effective 15.08.2026.",
+		},
+		{
+			name:  "a date and no account number",
+			input: "Account number ACC00TEST1234, effective 2026-08-15.",
+			want:  "Account number ACC00TEST1234, effective 2026-08-15.",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := mustText(t, test.input); got != test.want {
+				t.Errorf("Text(%q) = %q, want %q", test.input, got, test.want)
+			}
+		})
+	}
+
+	t.Run("a date in the reply", func(t *testing.T) {
+		t.Parallel()
+
+		got, err := NewPolicy().Session().Turns([]string{"What is the account number?", "15.08.2026"})
+		if err != nil {
+			t.Fatalf("Turns returned %v", err)
+		}
+
+		want := []string{"What is the account number?", "15.08.2026"}
+		if !slices.Equal(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+}
+
 // TestAKindIsNotLabelledTwice checks that a second pass over text that this
 // session already redacted changes nothing.
 func TestAKindIsNotLabelledTwice(t *testing.T) {

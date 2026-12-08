@@ -1207,6 +1207,25 @@
     "blocked": false
   },
   {
+    "name": "date after an account number is not the account number",
+    "input": "Account number 12345678, effective 15.08.2026.",
+    "output": "Account number [ACCOUNT_NUMBER_1], effective 15.08.2026.",
+    "findings": [
+      {
+        "kind": "account_number",
+        "label": "[ACCOUNT_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "account number is not a date",
+    "input": "Account number ACC00TEST1234, effective 2026-08-15.",
+    "output": "Account number ACC00TEST1234, effective 2026-08-15.",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "social security number is not cut from a phone number",
     "input": "SSN on file, call 0207 946 0958",
     "output": "SSN on file, call [PHONE_1]",

@@ -79,9 +79,11 @@ var requests = []request{
 	},
 	{
 		kind: AccountNumber,
-		// "account number" or "acc no", six to twelve digits.
+		// "account number" or "acc no", six to twelve digits. A date after
+		// the question is not the answer, as in "account number 12345678,
+		// effective 15.08.2026".
 		words:   []keyword{keywordAccount},
-		finders: []finder{runOf(6, 12)},
+		finders: []finder{accountNumberFinder},
 	},
 	{
 		kind: Email,
@@ -145,6 +147,27 @@ func runOf(minimum, maximum int) finder {
 
 		return answer{}, false
 	}
+}
+
+// accountNumberFinder finds the first run of six to twelve digits that is not
+// a date. An account number has no check digit and no fixed length, so a date
+// in the words after the question, such as "account number 12345678, effective
+// 15.08.2026", would otherwise be taken for the answer.
+func accountNumberFinder(text string) (answer, bool) {
+	for _, each := range runsIn(text) {
+		digits := digitsOf(each)
+		if len(digits) < 6 || len(digits) > 12 {
+			continue
+		}
+
+		if spansDate(text[each.start:each.end]) {
+			continue
+		}
+
+		return answer{each.start, each.end, digits}, true
+	}
+
+	return answer{}, false
 }
 
 // checkedRunOf finds the first run of digits with the length range whose
