@@ -1151,6 +1151,62 @@
     "blocked": false
   },
   {
+    "name": "date range is not a phone",
+    "input": "The policy runs from 01.02.2020 - 03.04.2021.",
+    "output": "The policy runs from 01.02.2020 - 03.04.2021.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "date range without spaces is not a phone",
+    "input": "The policy runs from 01.02.2020-03.04.2021.",
+    "output": "The policy runs from 01.02.2020-03.04.2021.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "doubled separator is not a phone",
+    "input": "The range is 2019-04-02--2019-11-30.",
+    "output": "The range is 2019-04-02--2019-11-30.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "account number is not a phone",
+    "input": "Account Number: 006-1357924680",
+    "output": "Account Number: 006-1357924680",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "phone after an account number is still a phone",
+    "input": "For the account number 12345678, call 07700 900123.",
+    "output": "For the account number [ACCOUNT_NUMBER_1], call [PHONE_1].",
+    "findings": [
+      {
+        "kind": "account_number",
+        "label": "[ACCOUNT_NUMBER_1]"
+      },
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "dashed phone is not a date",
+    "input": "Call 0207-946-0958.",
+    "output": "Call [PHONE_1].",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "uk postcode",
     "input": "Deliver to SW1A 1AA",
     "output": "Deliver to [POSTCODE_1]",

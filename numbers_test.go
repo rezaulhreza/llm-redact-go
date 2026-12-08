@@ -50,7 +50,7 @@ func TestWindowsPrefersTheLongestGroup(t *testing.T) {
 
 	tokens := tokensOf(digits, wordsIn(digits))
 
-	found := windows(tokens, 2, 4, func(string, int) bool { return true })
+	found := windows(tokens, 2, 4, func(string, int, int) bool { return true })
 	if len(found) != 1 {
 		t.Fatalf("got %d windows, want 1", len(found))
 	}

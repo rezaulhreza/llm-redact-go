@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
+  a phone number.
+- A number written after an account label is no longer reported as a phone
+  number.
+
 ## [0.3.0] - 2026-12-08
 
 ### Changed

@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -396,8 +397,9 @@ type window struct {
 
 // windows finds groups of neighbouring tokens whose digits pass accept,
 // without overlaps. From each starting token it prefers the longest group.
-// accept is given the digits and the index of the first token.
-func windows(tokens []token, minimum, maximum int, accept func(digits string, first int) bool) []window {
+// accept is given the digits and the indexes of the first and last tokens, so
+// it can read the text of the group to reject a group that is not one number.
+func windows(tokens []token, minimum, maximum int, accept func(digits string, first, last int) bool) []window {
 	var found []window
 
 	for first := 0; first < len(tokens); first++ {
@@ -413,7 +415,7 @@ func windows(tokens []token, minimum, maximum int, accept func(digits string, fi
 		}
 
 		for _, candidate := range slices.Backward(candidates) {
-			if accept(candidate.digits, first) {
+			if accept(candidate.digits, candidate.first, candidate.last) {
 				found = append(found, candidate)
 				first = candidate.last
 
@@ -423,6 +425,37 @@ func windows(tokens []token, minimum, maximum int, accept func(digits string, fi
 	}
 
 	return found
+}
+
+// dateInRun matches a date written with dots or dashes. A run joins on those
+// bytes, so a date, and a range of dates, come out as one run whose digits can
+// look like a phone number or an account number.
+//
+// The year must be four digits and in the 1900s or the 2000s, and the whole
+// date must stand alone, because a phone number holds the same shapes. For
+// example, "2-10-13" is the middle of 62-10-134-6842, and 09.529.6123 is part
+// of a phone number written with dots.
+var dateInRun = regexp.MustCompile(
+	`\b(?:(?:19|20)[0-9]{2}[-.](?:0[1-9]|1[0-2])[-.](?:0[1-9]|[12][0-9]|3[01])` +
+		`|(?:0?[1-9]|[12][0-9]|3[01])[-.](?:0?[1-9]|1[0-2])[-.](?:19|20)[0-9]{2})\b`,
+)
+
+// spansDate reports whether value holds a date. The date needs a dot or a
+// dash, so the byte test keeps the expression away from the usual phone
+// number.
+func spansDate(value string) bool {
+	if !strings.ContainsAny(value, ".-") {
+		return false
+	}
+
+	return dateInRun.MatchString(value)
+}
+
+// isDateRange reports whether value is written as a range, with a dash that
+// has a space on both sides, or two separators in a row. A phone number is
+// never written that way, and a range of dates always is.
+func isDateRange(value string) bool {
+	return strings.Contains(value, " - ") || strings.Contains(value, "--")
 }
 
 // wordCount returns how many words text holds.

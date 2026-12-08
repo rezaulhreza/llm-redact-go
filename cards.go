@@ -106,7 +106,7 @@ func (st *scan) cardNumbers() {
 	for _, chain := range chains(texts, runs) {
 		tokens, spans := chainTokens(chain)
 
-		accept := func(digits string, _ int) bool { return IsCardNumber(digits) }
+		accept := func(digits string, _ int, _ int) bool { return IsCardNumber(digits) }
 		for _, found := range windows(tokens, cardMinDigits, cardMaxDigits, accept) {
 			st.claimCard(spans[found.first:found.last+1], found.digits)
 		}

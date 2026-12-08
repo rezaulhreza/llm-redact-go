@@ -39,7 +39,7 @@ func TestPassportNumbersAreRemoved(t *testing.T) {
 		"My passport number is AB1234567.": "My passport number is [PASSPORT_1].",
 		"Reisepass C01X00T47":              "Reisepass [PASSPORT_1]",
 		"Passeport francais 12AB34567":     "Passeport francais [PASSPORT_1]",
-		"Pasaporte 87654321":               "Pasaporte [PASSPORT_1]",
+		"Pasaporte 86420975":               "Pasaporte [PASSPORT_1]",
 		"Reference AB1234567":              "Reference AB1234567",
 		"Passport application received.":   "Passport application received.",
 	}

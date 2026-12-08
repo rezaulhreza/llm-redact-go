@@ -72,6 +72,12 @@ func TestPhonesAreRemoved(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 
+	// A dashed number is not a date, so the date rules must leave it alone.
+	const dashed = "Call 0207-946-0958."
+	if got, want := mustText(t, dashed), "Call [PHONE_1]."; got != want {
+		t.Errorf("Text(%q) = %q, want %q", dashed, got, want)
+	}
+
 	for _, input := range []string{
 		"Reference 20260101.",
 		"Serial 99887766554433.",
@@ -79,6 +85,65 @@ func TestPhonesAreRemoved(t *testing.T) {
 		if got := Text(input); got != input {
 			t.Errorf("Text(%q) = %q, want the input unchanged", input, got)
 		}
+	}
+}
+
+// TestPhonesAreNotDates checks that a range of dates, which a run of numbers
+// joins into one group, is not read as a phone number.
+func TestPhonesAreNotDates(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+	}{
+		{name: "a range with spaces", input: "The cover runs from 01.02.2020 - 03.04.2021."},
+		{name: "a range without spaces", input: "The cover runs from 01.02.2020-03.04.2021."},
+		{name: "a phase of a plan", input: "Phase 1 (22.07.2026 - 31.07.2026)"},
+		{name: "a doubled separator", input: "The range is 2019-04-02--2019-11-30."},
+		{name: "a run of years", input: "The years 2020 2021 2022 and 2023 were quiet."},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := Text(test.input); got != test.input {
+				t.Errorf("Text(%q) = %q, want the input unchanged", test.input, got)
+			}
+		})
+	}
+}
+
+// TestPhonesAreNotAccountNumbers checks that a reference after an account
+// question is left to the account rule, and that a phone number later in the
+// same sentence is still found.
+func TestPhonesAreNotAccountNumbers(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "a longer reference is not a phone",
+			input: "Account Number: 006-1357924680",
+			want:  "Account Number: 006-1357924680",
+		},
+		{
+			name:  "a phone after the account number is still a phone",
+			input: "For the account number 12345678, call 07700 900123.",
+			want:  "For the account number [ACCOUNT_NUMBER_1], call [PHONE_1].",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := mustText(t, test.input); got != test.want {
+				t.Errorf("Text(%q) = %q, want %q", test.input, got, test.want)
+			}
+		})
 	}
 }
 

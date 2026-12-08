@@ -231,15 +231,41 @@ var ukCountryCode = regexp.MustCompile(`^(?:00)?44`)
 
 // phones removes UK numbers (07700 900123, +44 7700 900123, 0044 ...) and any
 // number given with a leading +, typed or read out.
+//
+// A run of dates is not a phone. A run joins on dots and dashes, so a date
+// range such as "01.02.2020 - 03.04.2021" comes out as one run, and ten of
+// its digits look like a UK landline. A number written straight after an
+// account question is an account number too, and the account rule takes only
+// six to twelve digits, so a longer reference would otherwise be read as an
+// international number that starts with 00.
 func (st *scan) phones() {
 	for turn := range st.turns {
 		if !st.hasNumbers(turn) {
 			continue
 		}
 
+		text := st.turns[turn].text
+		askedForAccount := st.factsOf(turn).has(keywordAccount)
+
 		for _, each := range st.runsOf(turn) {
-			found := windows(each.tokens, 8, 15, func(digits string, first int) bool {
-				return (each.plus && first == 0) || phoneDigits.MatchString(digits)
+			found := windows(each.tokens, 8, 15, func(digits string, first, last int) bool {
+				accepted := each.plus && first == 0 || phoneDigits.MatchString(digits)
+				if !accepted {
+					return false
+				}
+
+				start, end := each.tokens[first].start, each.tokens[last].end
+
+				candidate := text[start:end]
+				if spansDate(candidate) || isDateRange(candidate) {
+					return false
+				}
+
+				if hasTwoYears(each.tokens[first : last+1]) {
+					return false
+				}
+
+				return !askedForAccount || !answersAccount(text, start)
 			})
 			for _, number := range found {
 				start := each.tokens[number.first].start
@@ -251,6 +277,22 @@ func (st *scan) phones() {
 			}
 		}
 	}
+}
+
+// hasTwoYears reports whether a group of tokens holds two tokens of four
+// digits in the range of years, which is a run of dates rather than a phone
+// number. The values are compared as text, because four digits compare in
+// order without reading them as numbers.
+func hasTwoYears(tokens []token) bool {
+	years := 0
+
+	for _, each := range tokens {
+		if len(each.digits) == 4 && each.digits >= "1900" && each.digits <= "2099" {
+			years++
+		}
+	}
+
+	return years >= 2
 }
 
 var ukPostcode = regexp.MustCompile(`(?i)\b(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?[0-9][A-HJKPSTUW0-9]? ?[0-9][ABD-HJLNP-UW-Z]{2})\b`)

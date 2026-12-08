@@ -128,6 +128,11 @@ var requests = []request{
 	{kind: Passport, words: passportWords, finders: []finder{passportFinder}},
 }
 
+// accountQuestion holds the words that ask for an account number. The phone
+// rule reads it too, because a number written straight after the question is
+// an account number even when it is too long to be one.
+var accountQuestion = wordRegexp(keywordAccount)
+
 // runOf finds the first run with between minimum and maximum digits.
 func runOf(minimum, maximum int) finder {
 	return func(text string) (answer, bool) {
@@ -248,6 +253,32 @@ func (st *scan) askedInTurn(asked request, turn int) {
 
 		st.answerInNextTurn(asked, turn)
 	}
+}
+
+// answersAccount reports whether the number at start is the answer to an
+// account question, with no other word between the two. A number written
+// straight after the label is an account number, while a phone number later in
+// the sentence is not.
+func answersAccount(text string, start int) bool {
+	before := text[max(0, start-contextWindow):start]
+
+	found := accountQuestion.FindAllStringIndex(before, -1)
+	if len(found) == 0 {
+		return false
+	}
+
+	return !hasLetter(before[found[len(found)-1][1]:])
+}
+
+// hasLetter reports whether text holds a letter.
+func hasLetter(text string) bool {
+	for index := range len(text) {
+		if isLetterByte(text[index]) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // answerInNextTurn removes the reply to a question asked in the turn before.
