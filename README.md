@@ -268,6 +268,22 @@ cost of the proxy.
 Run `go test -bench . -benchmem ./...` to reproduce the numbers on your
 machine.
 
+## Accuracy
+
+This measures the kinds that both tools claim on two public synthetic datasets
+of 10,000 records each, in the in-scope view defined in
+[eval/README.md](eval/README.md).
+
+| Dataset | Tool | Precision | Recall | F1 |
+| --- | --- | ---: | ---: | ---: |
+| Nemotron-PII | llm-redact | 98.2% | 76.0% | 85.7% |
+| Nemotron-PII | Presidio, threshold 0.5 | 86.2% | 74.0% | 79.7% |
+| OpenPII | llm-redact | 98.0% | 86.3% | 91.8% |
+| OpenPII | Presidio, threshold 0.5 | 97.7% | 54.3% | 69.8% |
+
+Matching is by span overlap. The method, the raw view and the limits are in
+[eval/README.md](eval/README.md).
+
 ## Memory
 
 The original values live only in the memory of the process, for one request.
