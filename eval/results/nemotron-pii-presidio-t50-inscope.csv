@@ -9,8 +9,8 @@ nemotron-pii,exact,phone,1761,1058,1001,0.6247,0.6376,0.6311,0.6350
 nemotron-pii,exact,postcode,0,0,15,0.0000,0.0000,0.0000,0.0000
 nemotron-pii,exact,us_ssn,578,154,2,0.7896,0.9966,0.8811,0.9469
 nemotron-pii,exact,generic_secret,0,0,1202,0.0000,0.0000,0.0000,0.0000
-nemotron-pii,exact,location,2027,4849,2460,0.2948,0.4517,0.3568,0.4083
-nemotron-pii,exact,person,2451,7545,12072,0.2452,0.1688,0.1999,0.1800
+nemotron-pii,exact,location,2036,4840,2451,0.2961,0.4538,0.3584,0.4101
+nemotron-pii,exact,person,2720,7276,11803,0.2721,0.1873,0.2219,0.1997
 nemotron-pii,overlap,overall,7897,1263,6285,0.8621,0.5568,0.6766,0.5993
 nemotron-pii,overlap,card_number,154,41,1,0.7897,0.9935,0.8800,0.9448
 nemotron-pii,overlap,card_security_code,0,0,489,0.0000,0.0000,0.0000,0.0000

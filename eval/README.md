@@ -42,6 +42,8 @@ Every record is one JSON object on one line.
 Offsets are UTF-8 byte offsets, the same convention as `redact.Finding`. The
 download script converts the character offsets in the source data and drops a
 span that does not line up with the text. Both samples dropped zero spans.
+`eval/scripts/test_offsets.py` tests the conversion with CJK text, accented
+letters, combining marks, emoji and several scripts in one string.
 
 `id` holds the source row index as well as the dataset uid, because the
 Nemotron uid repeats in the source. Without the row index, two records share an
@@ -93,6 +95,12 @@ Matching is one to one. Exact mode needs the same byte span. Overlap mode needs
 at least one shared byte. A finding takes the first unmatched gold span of the
 same kind in text order, so one finding cannot claim two gold spans and one gold
 span cannot be claimed twice.
+
+Exact mode trims leading and trailing whitespace from both gold and predicted
+spans before it compares them. Some OpenPII gold phone spans end with a space,
+and without the trim exact mode counts a correct finding as a miss. Overlap mode
+uses the spans as delivered, because whitespace does not change whether two
+spans share a byte.
 
 Precision is `TP/(TP+FP)`, recall is `TP/(TP+FN)`, F1 is the harmonic mean and
 F2 weights recall twice. The overall row is a micro average over the kinds that
@@ -206,6 +214,7 @@ gofmt -l .
 go vet ./...
 go test -race ./...
 golangci-lint run
+python3 -m unittest discover -s eval/scripts -p "test_*.py"
 ```
 
 ## Results
@@ -252,8 +261,11 @@ US SSN. OpenPII has four, card number, email, phone and passport.
 |---|---|---:|---:|---:|---:|---:|---:|
 | Nemotron-PII | llm-redact | 93.1% | 63.5% | 75.5% | 93.3% | 72.6% | 81.7% |
 | Nemotron-PII | Presidio | 53.3% | 59.0% | 56.0% | 54.0% | 66.6% | 59.6% |
-| OpenPII | llm-redact | 88.4% | 52.3% | 65.7% | 89.8% | 81.9% | 85.6% |
-| OpenPII | Presidio | 67.5% | 43.2% | 52.7% | 67.6% | 64.5% | 66.0% |
+| OpenPII | llm-redact | 90.5% | 53.5% | 67.3% | 91.9% | 83.8% | 87.7% |
+| OpenPII | Presidio | 69.1% | 44.3% | 54.0% | 69.4% | 66.1% | 67.7% |
+
+OpenPII holds gold spans with a trailing space. The trim rule recovers 198 phone
+matches for llm-redact and 172 for Presidio in exact mode.
 
 ### Per kind, llm-redact, both views
 
