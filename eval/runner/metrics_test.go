@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -201,6 +202,88 @@ func checkClose(t *testing.T, name string, got, want float64) {
 	const tolerance = 1e-9
 	if got-want > tolerance || want-got > tolerance {
 		t.Errorf("%s = %f, want %f", name, got, want)
+	}
+}
+
+func TestTrimSpans(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		text  string
+		value string
+		lead  int
+		trail int
+	}{
+		{
+			name:  "a trailing space",
+			text:  "call 00128-62850 now",
+			value: "00128-62850",
+			trail: 1,
+		},
+		{
+			name:  "a full width space and a CJK suffix",
+			text:  "電話　+81 90 1234 5678 です",
+			value: "+81 90 1234 5678",
+			lead:  3,
+			trail: 1,
+		},
+		{
+			name:  "an emoji and an accented name",
+			text:  "😀 José 415-555-0132 ✨",
+			value: "415-555-0132",
+			lead:  1,
+			trail: 1,
+		},
+		{
+			name:  "a tab and a newline",
+			text:  "\t415-555-0132\n",
+			value: "415-555-0132",
+			lead:  1,
+			trail: 1,
+		},
+		{
+			name:  "no whitespace",
+			text:  "415-555-0132",
+			value: "415-555-0132",
+		},
+		{
+			name:  "a CJK value that is not whitespace",
+			text:  "東京都",
+			value: "東京都",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			at := strings.Index(test.text, test.value)
+			if at < 0 {
+				t.Fatalf("%q does not hold %q", test.text, test.value)
+			}
+
+			spans := []span{{start: at - test.lead, end: at + len(test.value) + test.trail, kind: redact.Phone}}
+			trimmed := trimSpans(test.text, spans)
+
+			wantStart, wantEnd := at, at+len(test.value)
+			if trimmed[0].start != wantStart || trimmed[0].end != wantEnd {
+				t.Errorf("trimSpans() = %d..%d, want %d..%d", trimmed[0].start, trimmed[0].end, wantStart, wantEnd)
+			}
+
+			if got := test.text[trimmed[0].start:trimmed[0].end]; got != test.value {
+				t.Errorf("trimmed value = %q, want %q", got, test.value)
+			}
+
+			if trimmed[0].kind != redact.Phone {
+				t.Errorf("kind = %s, want %s", trimmed[0].kind, redact.Phone)
+			}
+		})
+	}
+
+	allSpace := trimSpans("   ", []span{{start: 0, end: 3, kind: redact.Email}})
+	if allSpace[0].start != allSpace[0].end {
+		t.Errorf("an all whitespace span kept %d bytes, want 0", allSpace[0].end-allSpace[0].start)
 	}
 }
 

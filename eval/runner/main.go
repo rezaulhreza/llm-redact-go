@@ -453,7 +453,7 @@ func summarise(records []record, results []recordResult, score *scorer) summary 
 			result.gold[span.kind]++
 		}
 
-		addTallies(result.exact, scoreRecord(gold, found, matchExact))
+		addTallies(result.exact, scoreRecord(trimSpans(each.Text, gold), trimSpans(each.Text, found), matchExact))
 		addTallies(result.overlap, scoreRecord(gold, found, matchOverlap))
 
 		if results[index].elapsed > 0 {

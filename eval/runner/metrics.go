@@ -2,6 +2,8 @@ package main
 
 import (
 	"slices"
+	"unicode"
+	"unicode/utf8"
 
 	redact "github.com/rezaulhreza/llm-redact-go"
 )
@@ -163,4 +165,46 @@ func sortSpans(spans []span) {
 
 		return 0
 	})
+}
+
+// trimSpans returns copies with leading and trailing whitespace removed. Some
+// gold spans include a space at one end, and exact matching should not treat
+// that space as part of the value. Offsets stay byte offsets, and only whole
+// UTF-8 characters are removed, so a CJK character or an accent is never cut
+// in half.
+func trimSpans(text string, spans []span) []span {
+	trimmed := make([]span, len(spans))
+
+	for index, each := range spans {
+		start, end := each.start, each.end
+		if start < 0 {
+			start = 0
+		}
+
+		if end > len(text) {
+			end = len(text)
+		}
+
+		for start < end {
+			character, size := utf8.DecodeRuneInString(text[start:end])
+			if !unicode.IsSpace(character) {
+				break
+			}
+
+			start += size
+		}
+
+		for end > start {
+			character, size := utf8.DecodeLastRuneInString(text[start:end])
+			if !unicode.IsSpace(character) {
+				break
+			}
+
+			end -= size
+		}
+
+		trimmed[index] = span{start: start, end: end, kind: each.kind}
+	}
+
+	return trimmed
 }
