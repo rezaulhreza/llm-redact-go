@@ -307,7 +307,7 @@ type requestContext struct {
 
 // skipRequestString reports whether a request value must stay exactly as it
 // arrived. Changing a signature or an opaque payload breaks the API.
-func skipRequestString(ctx requestContext, value string) bool {
+func skipRequestString(ctx requestContext) bool {
 	if ctx.inCacheControl {
 		return true
 	}
@@ -315,11 +315,11 @@ func skipRequestString(ctx requestContext, value string) bool {
 	switch ctx.key {
 	case "signature", "encrypted_content", "model", "role", fieldType:
 		return true
-	case "data":
+	case fieldData:
 		return ctx.objectType == "base64" || ctx.objectType == "redacted_thinking"
 	}
 
-	return strings.HasPrefix(value, "data:")
+	return false
 }
 
 // skipKey reports whether reply values under a key must stay exactly as they

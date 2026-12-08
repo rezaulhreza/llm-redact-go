@@ -123,7 +123,7 @@ func redactJSONWithAttachments(body []byte, session *redact.Session, allow bool)
 			continue
 		}
 
-		document.node.setText(document.item.encode(string(redacted)))
+		document.node.setText(document.item.encode(redacted))
 
 		changed = true
 	}
@@ -162,7 +162,7 @@ func collectRequest(
 			return
 		}
 
-		if !skipRequestString(ctx, node.text) {
+		if !skipRequestString(ctx) {
 			*targets = append(*targets, redactTarget{node: node, value: node.text})
 		}
 	case jsonNull, jsonBool, jsonNumber:
@@ -203,7 +203,7 @@ func handleAttachment(
 ) {
 	if info.ooxml() {
 		if data, decoded := info.decode(); decoded {
-			*documents = append(*documents, documentTarget{node: node, item: info, data: []byte(data)})
+			*documents = append(*documents, documentTarget{node: node, item: info, data: data})
 
 			return
 		}
@@ -211,7 +211,7 @@ func handleAttachment(
 
 	if info.textBased() {
 		if text, decoded := info.decode(); decoded {
-			*targets = append(*targets, redactTarget{node: node, value: text, encode: info.encode})
+			*targets = append(*targets, redactTarget{node: node, value: string(text), encode: info.encodeString})
 
 			return
 		}
@@ -240,16 +240,20 @@ func ignoredAttachmentKey(ctx requestContext) bool {
 // attachmentFor reports whether a string is an attachment, and where its
 // media type comes from.
 func attachmentFor(node *jsonNode, ctx requestContext) (attachment, bool) {
-	if ctx.key == "file_data" {
-		if strings.HasPrefix(strings.ToLower(node.text), "data:") {
-			info, ok := parseDataURL(node.text)
-			if ok {
-				info.kind = "a data URL file attachment"
-			}
-
-			return info, ok
+	if dataURLKey(ctx) && strings.HasPrefix(node.text, "data:") {
+		info, ok := parseDataURL(node.text)
+		if !ok {
+			return attachment{}, false
 		}
 
+		if ctx.key == "file_data" {
+			info.kind = "a data URL file attachment"
+		}
+
+		return info, true
+	}
+
+	if ctx.key == "file_data" {
 		return attachment{
 			kind:      "a base64 file attachment",
 			mediaType: mediaFromParent(ctx.parent),
@@ -258,11 +262,15 @@ func attachmentFor(node *jsonNode, ctx requestContext) (attachment, bool) {
 		}, true
 	}
 
-	if strings.HasPrefix(strings.ToLower(node.text), "data:") {
-		return parseDataURL(node.text)
+	if ctx.key == fieldData && ctx.objectType == "input_audio" {
+		return attachment{
+			kind:     "a base64 audio attachment",
+			payload:  node.text,
+			isBase64: true,
+		}, true
 	}
 
-	if ctx.key == "data" && ctx.objectType == "base64" {
+	if ctx.key == fieldData && ctx.objectType == "base64" {
 		kind := "a base64 attachment"
 
 		switch ctx.parentType {
@@ -283,7 +291,20 @@ func attachmentFor(node *jsonNode, ctx requestContext) (attachment, bool) {
 	return attachment{}, false
 }
 
-// parseDataURL reads the media type and payload of a data URL.
+// dataURLKey reports whether a key can carry a data URL attachment.
+func dataURLKey(ctx requestContext) bool {
+	switch ctx.key {
+	case "url", "image_url", "file_data":
+		return true
+	case fieldData:
+		return ctx.objectType == "base64" || ctx.objectType == "input_audio"
+	}
+
+	return false
+}
+
+// parseDataURL reads the media type and payload of a data URL. A string that
+// does not have the shape data:media,payload is not one.
 func parseDataURL(value string) (attachment, bool) {
 	const scheme = "data:"
 
@@ -291,7 +312,7 @@ func parseDataURL(value string) (attachment, bool) {
 
 	meta, payload, found := strings.Cut(rest, ",")
 	if !found {
-		return attachment{kind: "a data URL attachment", payload: rest, isDataURL: true}, true
+		return attachment{}, false
 	}
 
 	original := meta
@@ -306,6 +327,10 @@ func parseDataURL(value string) (attachment, bool) {
 	}
 
 	media := strings.TrimSpace(meta)
+	if media != "" && !strings.Contains(media, "/") {
+		return attachment{}, false
+	}
+
 	if media == "" {
 		media = "text/plain"
 	}
@@ -378,25 +403,20 @@ func (item attachment) textBased() bool {
 	return strings.HasPrefix(media, "text/") || media == mediaJSON || strings.HasSuffix(media, "+json")
 }
 
-// decode returns the text of a readable attachment.
-func (item attachment) decode() (string, bool) {
+// decode returns the bytes of a readable attachment. The payload is trimmed
+// once, then each encoding is tried on the same buffer.
+func (item attachment) decode() ([]byte, bool) {
 	if item.isDataURL && !item.isBase64 {
 		text, err := url.PathUnescape(item.payload)
 		if err != nil {
-			return "", false
+			return nil, false
 		}
 
-		return text, true
+		return []byte(text), true
 	}
 
-	payload := strings.Map(func(character rune) rune {
-		switch character {
-		case '\r', '\n', ' ', '\t':
-			return -1
-		}
-
-		return character
-	}, item.payload)
+	payload := trimBase64(item.payload)
+	decoded := make([]byte, base64.StdEncoding.DecodedLen(len(payload)))
 
 	for _, encoding := range []*base64.Encoding{
 		base64.StdEncoding,
@@ -404,19 +424,40 @@ func (item attachment) decode() (string, bool) {
 		base64.URLEncoding,
 		base64.RawURLEncoding,
 	} {
-		if decoded, err := encoding.DecodeString(payload); err == nil {
-			return string(decoded), true
+		if count, err := encoding.Decode(decoded, payload); err == nil {
+			return decoded[:count], true
 		}
 	}
 
-	return "", false
+	return nil, false
 }
 
-// encode writes redacted text back into the attachment.
-func (item attachment) encode(text string) string {
-	if item.isDataURL && !item.isBase64 {
-		return item.prefix + url.PathEscape(text)
+// trimBase64 removes the whitespace that a wrapped base64 payload can hold.
+func trimBase64(text string) []byte {
+	trimmed := make([]byte, 0, len(text))
+
+	for index := range len(text) {
+		switch text[index] {
+		case ' ', '\t', '\r', '\n':
+			continue
+		}
+
+		trimmed = append(trimmed, text[index])
 	}
 
-	return item.prefix + base64.StdEncoding.EncodeToString([]byte(text))
+	return trimmed
+}
+
+// encode writes redacted bytes back into the attachment.
+func (item attachment) encode(data []byte) string {
+	if item.isDataURL && !item.isBase64 {
+		return item.prefix + url.PathEscape(string(data))
+	}
+
+	return item.prefix + base64.StdEncoding.EncodeToString(data)
+}
+
+// encodeString is encode for a value that the session returns as text.
+func (item attachment) encodeString(text string) string {
+	return item.encode([]byte(text))
 }

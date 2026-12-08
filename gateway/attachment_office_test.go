@@ -151,7 +151,7 @@ func TestGatewayRedactsOfficeAttachments(t *testing.T) {
 
 // containsLabel reports whether a part holds any label.
 func containsLabel(part string) bool {
-	return bytes.Contains([]byte(part), []byte("[")) && bytes.Contains([]byte(part), []byte("]"))
+	return labelPattern.MatchString(part)
 }
 
 // containsEmail reports whether a part holds the test address.

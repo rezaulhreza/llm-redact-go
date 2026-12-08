@@ -13,6 +13,7 @@ import (
 // JSON field names that repeat across the stream formats.
 const (
 	fieldChoices      = "choices"
+	fieldData         = "data"
 	fieldDelta        = "delta"
 	fieldFinishReason = "finish_reason"
 	fieldIndex        = "index"

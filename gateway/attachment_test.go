@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -337,5 +338,77 @@ func TestGatewayKeepsAllowedAttachmentBytes(t *testing.T) {
 
 	if got := attachmentAt(t, fake.lastCall(t).body, []any{"input", 0, "content", 0, "file_data"}); got != value {
 		t.Errorf("attachment = %q, want the exact original bytes", got)
+	}
+}
+
+func TestGatewayBlocksInputAudio(t *testing.T) {
+	t.Parallel()
+
+	audio := `{"model":"m","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"` + encodeBase64("audio") + `","format":"wav"}}]}]}`
+
+	fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := newAttachmentGateway(t, fake, false)
+
+	response, reply := post(t, gateway.Client(), gateway.URL+"/local/v1/chat/completions", "application/json", []byte(audio))
+	if response.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, want 415, body = %s", response.StatusCode, reply)
+	}
+
+	if fake.callCount() != 0 {
+		t.Error("the upstream was called with audio")
+	}
+
+	if !strings.Contains(string(reply), "audio") {
+		t.Errorf("reply = %s, want the audio kind", reply)
+	}
+
+	allowing := newAttachmentGateway(t, fake, true)
+
+	response, _ = post(t, allowing.Client(), allowing.URL+"/local/v1/chat/completions", "application/json", []byte(audio))
+	if response.StatusCode != http.StatusNoContent {
+		t.Fatalf("allow status = %d, want 204", response.StatusCode)
+	}
+
+	if sent := string(fake.lastCall(t).body); !strings.Contains(sent, encodeBase64("audio")) {
+		t.Errorf("upstream body = %s, want the audio unchanged", sent)
+	}
+}
+
+func TestGatewayDataPrefixMessageIsRedacted(t *testing.T) {
+	t.Parallel()
+
+	messages := []string{
+		"Data: my email is " + attachmentEmail,
+		"data: my email is " + attachmentEmail,
+		"data:text/plain,my email is " + attachmentEmail,
+	}
+
+	for _, message := range messages {
+		for _, allow := range []bool{false, true} {
+			name := message + "/allow=" + strconv.FormatBool(allow)
+
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				fake := newFakeUpstream(t, func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(http.StatusNoContent)
+				})
+				gateway := newAttachmentGateway(t, fake, allow)
+
+				body := `{"model":"m","messages":[{"role":"user","content":"` + message + `"}]}`
+
+				response, reply := post(t, gateway.Client(), gateway.URL+"/local/v1/chat/completions", "application/json", []byte(body))
+				if response.StatusCode != http.StatusNoContent {
+					t.Fatalf("status = %d, want 204, body = %s", response.StatusCode, reply)
+				}
+
+				sent := string(fake.lastCall(t).body)
+				if strings.Contains(sent, attachmentEmail) || !strings.Contains(sent, "[EMAIL_1]") {
+					t.Errorf("upstream body = %s, want the address redacted as text", sent)
+				}
+			})
+		}
 	}
 }
