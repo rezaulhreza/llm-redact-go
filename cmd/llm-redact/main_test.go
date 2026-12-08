@@ -180,6 +180,28 @@ func TestCheckFile(t *testing.T) {
 	}
 }
 
+func TestCheckFlagAfterFile(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "input.txt")
+	if err := os.WriteFile(path, []byte("user@example.com"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	code, stdout, stderr := runCLI(t, []string{"check", path, "-json"}, "")
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+
+	if stdout != "[EMAIL_1]" {
+		t.Errorf("stdout = %q, want the redacted text", stdout)
+	}
+
+	if !strings.Contains(stderr, `"email"`) {
+		t.Errorf("stderr = %q, want the findings as JSON", stderr)
+	}
+}
+
 func TestCheckMissingFile(t *testing.T) {
 	t.Parallel()
 

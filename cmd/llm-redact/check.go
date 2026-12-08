@@ -50,15 +50,26 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	path := "-"
+	rest := flags.Args()
 
-	if flags.NArg() > 1 {
+	// The flag package stops at the first file name, so flags written after
+	// it, as in "check report.docx -o out.docx", are parsed in a second pass.
+	if len(rest) > 1 {
+		if err := flags.Parse(rest[1:]); err != nil {
+			return 2
+		}
+
+		rest = append(rest[:1:1], flags.Args()...)
+	}
+
+	if len(rest) > 1 {
 		_, _ = fmt.Fprintln(stderr, "llm-redact check: take one file name, or - for standard input")
 
 		return 2
 	}
 
-	if flags.NArg() == 1 {
-		path = flags.Arg(0)
+	if len(rest) == 1 {
+		path = rest[0]
 	}
 
 	data, err := readInput(path, stdin)
