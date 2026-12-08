@@ -12,6 +12,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - A run of numbers now ends at a full stop with a space after it, and at a line
   break. A phone number or an account number no longer takes the number of the
   next sentence or list item.
+- An amount of money, such as 2,500.00, is no longer reported as an account
+  number.
 - A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
   a phone number.
 - A number written after an account label is no longer reported as a phone

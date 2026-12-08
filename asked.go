@@ -149,10 +149,11 @@ func runOf(minimum, maximum int) finder {
 	}
 }
 
-// accountNumberFinder finds the first run of six to twelve digits that is not
-// a date. An account number has no check digit and no fixed length, so a date
-// in the words after the question, such as "account number 12345678, effective
-// 15.08.2026", would otherwise be taken for the answer.
+// accountNumberFinder finds the first run of six to twelve digits that is
+// neither a date nor an amount. An account number has no check digit and no
+// fixed length, so a date or an amount in the words after the question, such
+// as "account number 12345678, effective 15.08.2026" or "account number
+// pending, balance 2,500.00", would otherwise be taken for the answer.
 func accountNumberFinder(text string) (answer, bool) {
 	for _, each := range runsIn(text) {
 		digits := digitsOf(each)
@@ -160,7 +161,8 @@ func accountNumberFinder(text string) (answer, bool) {
 			continue
 		}
 
-		if spansDate(text[each.start:each.end]) {
+		value := text[each.start:each.end]
+		if spansDate(value) || spansAmount(value) {
 			continue
 		}
 

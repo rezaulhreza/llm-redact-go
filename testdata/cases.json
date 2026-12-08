@@ -1262,6 +1262,20 @@
     "blocked": false
   },
   {
+    "name": "amount is not an account number",
+    "input": "Account number pending, balance 2,500.00.",
+    "output": "Account number pending, balance 2,500.00.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "amount is not an account number with a currency sign",
+    "input": "Account number pending, fee $5000.00.",
+    "output": "Account number pending, fee $5000.00.",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "social security number is not cut from a phone number",
     "input": "SSN on file, call 0207 946 0958",
     "output": "SSN on file, call [PHONE_1]",

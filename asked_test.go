@@ -78,6 +78,21 @@ func TestAccountNumbersAreNotDates(t *testing.T) {
 			input: "Account number ACC00TEST1234, effective 2026-08-15.",
 			want:  "Account number ACC00TEST1234, effective 2026-08-15.",
 		},
+		{
+			name:  "an amount is not the account number",
+			input: "Account number pending, balance 2,500.00.",
+			want:  "Account number pending, balance 2,500.00.",
+		},
+		{
+			name:  "an amount is not the account number with a currency sign",
+			input: "Account number pending, fee $5000.00.",
+			want:  "Account number pending, fee $5000.00.",
+		},
+		{
+			name:  "the account number and an amount",
+			input: "Account number 12345678, balance 2,500.00.",
+			want:  "Account number [ACCOUNT_NUMBER_1], balance 2,500.00.",
+		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

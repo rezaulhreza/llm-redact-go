@@ -472,6 +472,21 @@ func isDateRange(value string) bool {
 	return strings.Contains(value, " - ") || strings.Contains(value, "--")
 }
 
+// amountInRun matches a number written as an amount of money: a group of three
+// digits after a comma, or a full stop and two digits at the end. An account
+// number is written with neither, and an amount placed near an account label
+// is easily taken for one.
+var amountInRun = regexp.MustCompile(`,[0-9]{3}|[.,][0-9]{2}$`)
+
+// spansAmount reports whether value is written as an amount of money.
+func spansAmount(value string) bool {
+	if !strings.ContainsAny(value, ",.") {
+		return false
+	}
+
+	return amountInRun.MatchString(value)
+}
+
 // wordCount returns how many words text holds.
 func wordCount(text string) int {
 	count, inside := 0, false
