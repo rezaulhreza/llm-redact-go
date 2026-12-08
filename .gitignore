@@ -15,3 +15,12 @@ go.work.sum
 .idea/
 .vscode/
 .DS_Store
+
+# Evaluation downloads and samples. They are large and some carry licences
+# that do not allow redistribution.
+.eval-work/
+
+# Python environments and byte code for the evaluation scripts.
+.venv/
+__pycache__/
+*.pyc

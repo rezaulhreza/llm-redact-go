@@ -1,0 +1,25 @@
+{
+  "dataset": "presidio",
+  "source_url": "https://github.com/microsoft/presidio",
+  "entities": {
+    "account_number": ["US_BANK_NUMBER"],
+    "card_number": ["CREDIT_CARD"],
+    "email": ["EMAIL_ADDRESS"],
+    "iban": ["IBAN_CODE"],
+    "passport": ["US_PASSPORT"],
+    "phone": ["PHONE_NUMBER"],
+    "uk_ni_number": ["UK_NINO"],
+    "us_itin": ["US_ITIN"],
+    "us_ssn": ["US_SSN"]
+  },
+  "extra": {
+    "person": ["PERSON"],
+    "location": ["LOCATION"]
+  },
+  "notes": [
+    "Only Presidio entity types with the same meaning as a package kind are mapped.",
+    "DATE_TIME is any date or time, not a date of birth, so it is not mapped.",
+    "UK_NHS, MEDICAL_LICENSE, URL, IP_ADDRESS, CRYPTO and NRP are not claimed by this package.",
+    "PERSON and LOCATION are kept as extra labels. They are scored only when the runner is given matching gold labels, and they are never part of the overall row."
+  ]
+}

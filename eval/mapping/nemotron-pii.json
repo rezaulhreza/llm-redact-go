@@ -1,0 +1,26 @@
+{
+  "dataset": "nemotron-pii",
+  "licence": "CC BY 4.0",
+  "source_url": "https://huggingface.co/datasets/nvidia/Nemotron-PII",
+  "labels": {
+    "card_number": ["credit_debit_card"],
+    "card_security_code": ["cvv"],
+    "account_number": ["account_number"],
+    "date_of_birth": ["date_of_birth"],
+    "email": ["email"],
+    "phone": ["phone_number", "fax_number"],
+    "postcode": ["postcode"],
+    "us_ssn": ["ssn"],
+    "generic_secret": ["api_key", "password"]
+  },
+  "related": {
+    "passport": ["national_id"]
+  },
+  "notes": [
+    "Only labels with the same meaning are mapped.",
+    "postcode is mapped even though this package finds UK postcodes only. The dataset postcodes are mostly US ZIP codes, so the low recall is a real limit and not a mapping error.",
+    "account_number is mapped even though this package finds the UK account number format only.",
+    "national_id and tax_id are not mapped. They mix country formats that this package covers under separate kinds.",
+    "api_key and password map to generic_secret. The package finds assigned values and known token prefixes, not every arbitrary key."
+  ]
+}

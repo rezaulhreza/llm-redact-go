@@ -1,0 +1,22 @@
+{
+  "dataset": "ai4privacy-openpii",
+  "licence": "CC BY 4.0",
+  "source_url": "https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1.5m",
+  "labels": {
+    "card_number": ["CREDITCARDNUMBER"],
+    "email": ["EMAIL"],
+    "passport": ["PASSPORTNUM"],
+    "phone": ["TELEPHONENUM"],
+    "postcode": ["ZIPCODE"]
+  },
+  "related": {
+    "us_ssn": ["SOCIALNUM", "TAXNUM"]
+  },
+  "notes": [
+    "Only labels with the same meaning are mapped.",
+    "postcode is mapped even though this package finds UK postcodes only. The dataset postcodes are mostly non UK, so the low recall is a real limit.",
+    "SOCIALNUM and TAXNUM mix country formats and are not mapped to a country kind. A US SSN finding on one of them is scored as a false positive.",
+    "DATE is any date, not a date of birth, so it is not mapped.",
+    "IDCARDNUM and DRIVERLICENSENUM are not claimed by this package."
+  ]
+}
