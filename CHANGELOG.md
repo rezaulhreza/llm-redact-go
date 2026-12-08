@@ -10,7 +10,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - An `office` package that redacts Word, Excel and PowerPoint files without
-  changing their other parts.
+  changing their other parts. Every XML part is scanned, including text boxes,
+  deleted text, field instructions, alt text, comments, charts, diagrams,
+  layouts, relationships and unknown parts. Attribute values are redacted
+  unless they are a structural id, reference or short index.
 - Office attachments in the gateway are decoded and redacted.
 - `llm-redact check -o` writes a redacted Office document.
 
@@ -19,6 +22,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Refuse base64 and data URL attachments in a request by default, because the
   proxy cannot read them. `attachments: allow` forwards them unread. A
   text-based attachment is decoded and redacted instead.
+- Refuse Chat Completions audio attachments by default.
+- Treat a data URL as an attachment only under a key that carries one, so a
+  message that starts with `Data:` is redacted as text.
 
 ## [0.1.1] - 2026-12-07
 
