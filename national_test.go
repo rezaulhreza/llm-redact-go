@@ -152,6 +152,58 @@ func TestAnIdentifierIsNotCutFromALongerRun(t *testing.T) {
 	}
 }
 
+// TestASocialSecurityNumberKeepsToItsOwnLabel checks that a value under a
+// label for another identifier is not taken for a social security number.
+func TestASocialSecurityNumberKeepsToItsOwnLabel(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "a tax id",
+			input: "My tax ID is 246-80-1357.",
+			want:  "My tax ID is 246-80-1357.",
+		},
+		{
+			name:  "a national id",
+			input: "National ID: 357-91-2468",
+			want:  "National ID: 357-91-2468",
+		},
+		{
+			name:  "a medical record number",
+			input: "Medical Record Number: 456-78-9012",
+			want:  "Medical Record Number: 456-78-9012",
+		},
+		{
+			name:  "a passport number",
+			input: "Passport number 567-89-0123",
+			want:  "Passport number 567-89-0123",
+		},
+		{
+			name:  "an ssn label",
+			input: "My SSN is 246-80-1357.",
+			want:  "My SSN is [US_SSN_1].",
+		},
+		{
+			name:  "a social security label",
+			input: "Social Security Number: 357-91-2468",
+			want:  "Social Security Number: [US_SSN_1]",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := mustText(t, test.input); got != test.want {
+				t.Errorf("Text(%q) = %q, want %q", test.input, got, test.want)
+			}
+		})
+	}
+}
+
 // TestInvalidCheckDigitsAreLeftAlone checks that a wrong check digit keeps a
 // value in the text, even with a context word.
 func TestInvalidCheckDigitsAreLeftAlone(t *testing.T) {

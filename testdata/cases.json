@@ -1366,6 +1366,20 @@
     "blocked": false
   },
   {
+    "name": "tax id is not a social security number",
+    "input": "My tax ID is 246-80-1357.",
+    "output": "My tax ID is 246-80-1357.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "national id is not a social security number",
+    "input": "National ID: 357-91-2468",
+    "output": "National ID: 357-91-2468",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "uk postcode",
     "input": "Deliver to SW1A 1AA",
     "output": "Deliver to [POSTCODE_1]",

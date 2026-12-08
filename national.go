@@ -406,6 +406,10 @@ func (st *scan) matchRule(turn int, text string, from, to int, rule idRule) {
 			continue
 		}
 
+		if rule.kind == USSocialSecurity && ssnFieldRejects(text, from+start) {
+			continue
+		}
+
 		if !st.hasContext(text, from+start, from+end, rule) {
 			continue
 		}

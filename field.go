@@ -80,9 +80,10 @@ func hasAnyPrefix(word string, names []string) bool {
 }
 
 // isLabel reports whether the text after a field word is written as a label,
-// with a qualifier such as "number", or a colon, a hash or a pipe.
+// with a qualifier such as "number", or a colon, a hash or a pipe. Markdown
+// emphasis and spaces may sit between the word and the colon.
 func isLabel(text string, from int) bool {
-	for from < len(text) && (text[from] == ' ' || text[from] == '\t') {
+	for from < len(text) && isLabelPadding(text[from]) {
 		from++
 	}
 
@@ -113,6 +114,12 @@ func isLabel(text string, from int) bool {
 	return false
 }
 
+// isLabelPadding reports whether a byte may sit between a label word and the
+// text that makes it a label.
+func isLabelPadding(character byte) bool {
+	return character == ' ' || character == '\t' || character == '*' || character == '_'
+}
+
 // phoneFieldAllows reports whether the label before a number lets the phone
 // rule take it. A number with no separator of its own needs a phone word,
 // because a bare run of digits is also the shape of an account or a record
@@ -129,6 +136,20 @@ func phoneFieldAllows(text string, start int, formatted bool) bool {
 	}
 
 	return formatted
+}
+
+// ssnFieldRejects reports whether the nearest label before a value names
+// another identifier. A tax ID, a passport or a record number is not a social
+// security number, even when its digits pass the social security check. The
+// social security words are in the shared list for the phone rule, so the
+// label itself decides whether it is the right field.
+func ssnFieldRejects(text string, start int) bool {
+	word, kind := nearestField(text, start)
+	if kind != otherField {
+		return false
+	}
+
+	return !hasPrefixFold(word, "ssn")
 }
 
 // unformatted reports whether value is digits with no phone separator, which

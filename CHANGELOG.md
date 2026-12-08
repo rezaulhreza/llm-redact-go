@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A social security number shaped value under a label for another identifier,
+  such as a tax ID, a passport or a record number, is no longer reported as a
+  social security number.
 - A run of numbers now ends at a full stop with a space after it, and at a line
   break. A phone number or an account number no longer takes the number of the
   next sentence or list item.
