@@ -30,6 +30,7 @@ type options struct {
 	predictions string
 	out         string
 	dump        string
+	scope       string
 	tool        string
 	workers     int
 	extra       extraLabels
@@ -80,6 +81,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.predictions, "predictions", "", "JSONL file of predicted spans, instead of scanning")
 	flags.StringVar(&opts.out, "out", "", "CSV file for the metrics")
 	flags.StringVar(&opts.dump, "dump", "", "write the scanned findings as JSONL, for inspection")
+	flags.StringVar(&opts.scope, "scope", "raw", "score raw gold spans or the in-scope view")
 	flags.StringVar(&opts.tool, "tool", "llm-redact", "name printed in the table")
 	flags.IntVar(&opts.workers, "workers", runtime.NumCPU(), "number of records scored at once")
 	opts.extra = extraLabels{}
@@ -131,12 +133,17 @@ func evaluate(ctx context.Context, opts options, stdout io.Writer) error {
 		return err
 	}
 
+	scope, err := parseScope(opts.scope)
+	if err != nil {
+		return err
+	}
+
 	records, native, err := readRecords(opts.gold)
 	if err != nil {
 		return err
 	}
 
-	score := newScorer(labels, native, opts.extra)
+	score := newScorer(labels, native, opts.extra, scope)
 
 	var (
 		results  []recordResult
@@ -179,6 +186,7 @@ func evaluate(ctx context.Context, opts options, stdout io.Writer) error {
 	summary.measured = measured
 	summary.wall = wall
 	summary.dropped = dropped
+	summary.scope = scope
 
 	printReport(stdout, labels.file, opts.tool, summary)
 
@@ -287,17 +295,21 @@ type scorer struct {
 	// related holds the kinds without a mapping that the dataset labels as
 	// the same sort of thing, such as a national ID for a US SSN.
 	related map[redact.Kind]bool
+	// scope decides whether a gold span whose value fails a format rule is
+	// kept.
+	scope scopeMode
 }
 
 // newScorer builds the lookup tables for one dataset and one set of extra
 // kinds. A finding of a kind that the dataset does not label at all is
 // unscored, because the dataset cannot say whether it is right.
-func newScorer(labels *mapping, native map[string]int, extra extraLabels) *scorer {
+func newScorer(labels *mapping, native map[string]int, extra extraLabels, scope scopeMode) *scorer {
 	result := &scorer{
 		byLabel: map[string]redact.Kind{},
 		mapped:  map[redact.Kind]bool{},
 		extras:  map[redact.Kind]bool{},
 		related: map[redact.Kind]bool{},
+		scope:   scope,
 	}
 
 	for label, kind := range labels.byLabel {
@@ -327,24 +339,51 @@ func newScorer(labels *mapping, native map[string]int, extra extraLabels) *score
 
 // gold converts the spans of one record to package kinds. A label that the
 // dataset does not map is left out, and its count is reported as not claimed.
-func (s *scorer) gold(spans []rawSpan) []span {
-	result := make([]span, 0, len(spans))
+//
+// In the in-scope view, a gold span whose value fails the format rule is
+// returned as excluded instead. The caller removes it from the gold set and
+// uses it to keep a finding on that span out of the false positives.
+func (s *scorer) gold(spans []rawSpan, text string) (kept, excluded []span, dropped map[string]int) {
+	kept = make([]span, 0, len(spans))
+	dropped = map[string]int{}
+
 	for _, each := range spans {
-		if kind, found := s.byLabel[each.Label]; found {
-			result = append(result, span{start: each.Start, end: each.End, kind: kind})
+		kind, found := s.byLabel[each.Label]
+		if !found {
+			continue
 		}
+
+		value := text[each.Start:each.End]
+		if s.scope == scopeInScope {
+			if reason := outOfScope(kind, value); reason != "" {
+				excluded = append(excluded, span{start: each.Start, end: each.End, kind: kind})
+				dropped[reason]++
+
+				continue
+			}
+		}
+
+		kept = append(kept, span{start: each.Start, end: each.End, kind: kind})
 	}
 
-	return result
+	return kept, excluded, dropped
 }
 
 // split separates findings that can be scored from those that cannot. A
-// finding of a related kind is scored, so it becomes a false positive.
-func (s *scorer) split(found []span) (scored []span, unscored map[redact.Kind]int) {
+// finding of a related kind is scored, so it becomes a false positive. A
+// finding that overlaps a gold span outside the in-scope view is neither,
+// because the gold span itself was removed from the comparison.
+func (s *scorer) split(found, excluded []span) (scored []span, unscored map[redact.Kind]int) {
 	scored = make([]span, 0, len(found))
 	unscored = map[redact.Kind]int{}
 
 	for _, each := range found {
+		if overlapsAny(excluded, each) {
+			unscored[each.kind]++
+
+			continue
+		}
+
 		switch {
 		case s.mapped[each.kind] || s.extras[each.kind], s.related[each.kind]:
 			scored = append(scored, each)
@@ -356,12 +395,25 @@ func (s *scorer) split(found []span) (scored []span, unscored map[redact.Kind]in
 	return scored, unscored
 }
 
+// overlapsAny reports whether a finding shares a byte with any span in the
+// list.
+func overlapsAny(spans []span, finding span) bool {
+	for _, each := range spans {
+		if each.start < finding.end && finding.start < each.end {
+			return true
+		}
+	}
+
+	return false
+}
+
 // summary holds the totals of one run.
 type summary struct {
 	records    int
 	measured   bool
 	wall       time.Duration
 	dropped    int
+	scope      scopeMode
 	kinds      []redact.Kind
 	claimed    map[redact.Kind]bool
 	exact      map[redact.Kind]tally
@@ -369,6 +421,7 @@ type summary struct {
 	gold       map[redact.Kind]int
 	unscored   map[redact.Kind]int
 	notClaimed map[string]int
+	excluded   map[string]int
 	durations  []time.Duration
 }
 
@@ -381,11 +434,16 @@ func summarise(records []record, results []recordResult, score *scorer) summary 
 		gold:       map[redact.Kind]int{},
 		unscored:   map[redact.Kind]int{},
 		notClaimed: map[string]int{},
+		excluded:   map[string]int{},
 	}
 
 	for index, each := range records {
-		gold := score.gold(each.Spans)
-		found, unscored := score.split(results[index].findings)
+		gold, excluded, dropped := score.gold(each.Spans, each.Text)
+		found, unscored := score.split(results[index].findings, excluded)
+
+		for reason, count := range dropped {
+			result.excluded[reason] += count
+		}
 
 		for kind, count := range unscored {
 			result.unscored[kind] += count
@@ -520,6 +578,15 @@ func printReport(out io.Writer, file mappingFile, tool string, result summary) {
 		writef(out, "%d predicted spans fell outside their text and were dropped\n\n", result.dropped)
 	}
 
+	if result.scope == scopeInScope {
+		writef(out, "view in scope, %d gold spans removed\n\n", excludedTotal(result.excluded))
+
+		if len(result.excluded) > 0 {
+			writef(out, "out of scope, not claimed in this view: ")
+			printCounts(out, result.excluded)
+		}
+	}
+
 	writeln(out, "| kind | gold | exact P | exact R | exact F1 | overlap P | overlap R | overlap F1 |")
 	writeln(out, "|---|---:|---:|---:|---:|---:|---:|---:|")
 
@@ -572,6 +639,17 @@ func printReport(out io.Writer, file mappingFile, tool string, result summary) {
 	}
 
 	writeln(out)
+}
+
+// excludedTotal returns the number of gold spans that the in-scope view
+// removed.
+func excludedTotal(counts map[string]int) int {
+	total := 0
+	for _, count := range counts {
+		total += count
+	}
+
+	return total
 }
 
 // claimedGold returns the number of gold spans of the kinds that the dataset
