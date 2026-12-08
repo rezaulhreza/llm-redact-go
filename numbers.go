@@ -226,12 +226,26 @@ func isDigitsBytes(bytes []byte) bool {
 }
 
 // joinsRun reports whether the text between two number words keeps them in one
-// run.
+// run. A line break ends the run, and so does a full stop with a space after
+// it. The number after either is a new number, such as the "2" of a numbered
+// list, and joining the two would redact text that is not the value.
 func joinsRun(gap string) bool {
+	var previous rune
+
 	for _, character := range gap {
+		if character == '\n' || character == '\r' || character == '\v' || character == '\f' {
+			return false
+		}
+
+		if previous == '.' && unicode.IsSpace(character) {
+			return false
+		}
+
 		if !unicode.IsSpace(character) && !strings.ContainsRune(".,-()", character) {
 			return false
 		}
+
+		previous = character
 	}
 
 	return true

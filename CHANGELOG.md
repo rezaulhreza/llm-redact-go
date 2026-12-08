@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A run of numbers now ends at a full stop with a space after it, and at a line
+  break. A phone number or an account number no longer takes the number of the
+  next sentence or list item.
 - A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
   a phone number.
 - A number written after an account label is no longer reported as a phone

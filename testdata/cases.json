@@ -1207,6 +1207,42 @@
     "blocked": false
   },
   {
+    "name": "numbered list does not join the account number above",
+    "input": "Account number 3741062859. 2. Enter the PIN.",
+    "output": "Account number [ACCOUNT_NUMBER_1]. 2. Enter the PIN.",
+    "findings": [
+      {
+        "kind": "account_number",
+        "label": "[ACCOUNT_NUMBER_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "full stop ends a phone number",
+    "input": "Call 019 482 7365.\n2. Provide the location.",
+    "output": "Call [PHONE_1].\n2. Provide the location.",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "line break ends a phone number",
+    "input": "Phone +43 62 81 55 20\n\n1. On Wednesday.",
+    "output": "Phone [PHONE_1]\n\n1. On Wednesday.",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "date after an account number is not the account number",
     "input": "Account number 12345678, effective 15.08.2026.",
     "output": "Account number [ACCOUNT_NUMBER_1], effective 15.08.2026.",
