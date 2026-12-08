@@ -232,12 +232,15 @@ var ukCountryCode = regexp.MustCompile(`^(?:00)?44`)
 // phones removes UK numbers (07700 900123, +44 7700 900123, 0044 ...) and any
 // number given with a leading +, typed or read out.
 //
-// A run of dates is not a phone. A run joins on dots and dashes, so a date
-// range such as "01.02.2020 - 03.04.2021" comes out as one run, and ten of
-// its digits look like a UK landline. A number written straight after an
-// account question is an account number too, and the account rule takes only
-// six to twelve digits, so a longer reference would otherwise be read as an
-// international number that starts with 00.
+// The whole run is the candidate. A window of part of a run would redact part
+// of a longer number and leave the rest in the text, so a run that is not a
+// phone in full is not a phone at all. A run of dates is not a phone either. A
+// run joins on dots and dashes, so a date range such as "01.02.2020 -
+// 03.04.2021" comes out as one run, and ten of its digits look like a UK
+// landline. A number written straight after an account question is an account
+// number too, and the account rule takes only six to twelve digits, so a
+// longer reference would otherwise be read as an international number that
+// starts with 00.
 func (st *scan) phones() {
 	for turn := range st.turns {
 		if !st.hasNumbers(turn) {
@@ -248,33 +251,37 @@ func (st *scan) phones() {
 		askedForAccount := st.factsOf(turn).has(keywordAccount)
 
 		for _, each := range st.runsOf(turn) {
-			found := windows(each.tokens, 8, 15, func(digits string, first, last int) bool {
-				accepted := each.plus && first == 0 || phoneDigits.MatchString(digits)
-				if !accepted {
-					return false
-				}
-
-				start, end := each.tokens[first].start, each.tokens[last].end
-
-				candidate := text[start:end]
-				if spansDate(candidate) || isDateRange(candidate) {
-					return false
-				}
-
-				if hasTwoYears(each.tokens[first : last+1]) {
-					return false
-				}
-
-				return !askedForAccount || !answersAccount(text, start)
-			})
-			for _, number := range found {
-				start := each.tokens[number.first].start
-				if each.plus && number.first == 0 {
-					start--
-				}
-
-				st.claim(turn, start, each.tokens[number.last].end, Phone, ukCountryCode.ReplaceAllString(number.digits, "0"))
+			length := 0
+			for _, number := range each.tokens {
+				length += len(number.digits)
 			}
+
+			if length < 8 || length > 15 {
+				continue
+			}
+
+			digits := digitsOf(each)
+
+			accepted := each.plus || phoneDigits.MatchString(digits)
+			if !accepted {
+				continue
+			}
+
+			start := each.start
+			if each.plus {
+				start--
+			}
+
+			candidate := text[start:each.end]
+			if spansDate(candidate) || isDateRange(candidate) || hasTwoYears(each.tokens) {
+				continue
+			}
+
+			if askedForAccount && answersAccount(text, start) {
+				continue
+			}
+
+			st.claim(turn, start, each.end, Phone, ukCountryCode.ReplaceAllString(digits, "0"))
 		}
 	}
 }

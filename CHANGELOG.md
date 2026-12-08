@@ -14,6 +14,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   next sentence or list item.
 - An amount of money, such as 2,500.00, is no longer reported as an account
   number.
+- A phone number is only reported when the whole run of digits is one. A run
+  that is too long is left alone, rather than redacted in part. A digit run
+  that touches text in another script, such as CJK, now ends at that text, so
+  the whole number is found.
 - A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
   a phone number.
 - A number written after an account label is no longer reported as a phone

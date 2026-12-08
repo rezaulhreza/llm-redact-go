@@ -25,6 +25,8 @@ func TestRunsIn(t *testing.T) {
 		{input: "12. 34", digits: []string{"12", "34"}},
 		{input: "12.\n34", digits: []string{"12", "34"}},
 		{input: "12\n34", digits: []string{"12", "34"}},
+		{input: "123番地", digits: []string{"123"}},
+		{input: "番地123", digits: []string{"123"}},
 		{input: "AB123", digits: []string(nil)},
 		{input: "[CARD_NUMBER_1]", digits: []string(nil)},
 		{input: "nothing here", digits: []string(nil)},

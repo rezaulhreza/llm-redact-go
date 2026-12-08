@@ -106,19 +106,62 @@ func isWordCharacter(character byte) bool {
 	return wordCharacters[character]
 }
 
+// wordContinues reports whether the byte at index continues the word before
+// it. An ASCII digit and a byte from another script never share a word, so a
+// digit run that touches a CJK character ends at that character, and the
+// letters around the run stay whole. The caller passes an index whose byte and
+// whose previous byte are both word characters, and only calls this for a
+// digit or a byte from another script, so the common letter costs one compare.
+func wordContinues(text string, index int) bool {
+	previous, current := text[index-1], text[index]
+
+	if current >= '0' && current <= '9' {
+		return previous < 128
+	}
+
+	if previous >= '0' && previous <= '9' {
+		return current < 128
+	}
+
+	return true
+}
+
+// splitsWord reports whether the byte at index starts a new word inside what
+// would otherwise be one word. Only a digit next to a byte from another script
+// does, which keeps the check away from the usual letter.
+func splitsWord(text string, index int) bool {
+	current := text[index]
+	if current < 128 && (current < '0' || current > '9') {
+		return false
+	}
+
+	return !wordContinues(text, index)
+}
+
 // wordsIn returns every word in text, in order.
 func wordsIn(text string) []word {
 	words := make([]word, 0, len(text)/6)
 	start := -1
 
 	for offset := range len(text) {
-		inside := isWordCharacter(text[offset])
-		switch {
-		case inside && start < 0:
+		if !isWordCharacter(text[offset]) {
+			if start >= 0 {
+				words = append(words, word{start: start, end: offset})
+				start = -1
+			}
+
+			continue
+		}
+
+		if start < 0 {
 			start = offset
-		case !inside && start >= 0:
+
+			continue
+		}
+
+		if splitsWord(text, offset) {
 			words = append(words, word{start: start, end: offset})
-			start = -1
+			start = offset
 		}
 	}
 
@@ -137,27 +180,34 @@ func mixedWords(text string) []word {
 
 	start := -1
 
+	endWord := func(end int) {
+		if start >= 0 && hasLetterAndDigit(text[start:end]) {
+			mixed = append(mixed, word{start: start, end: end})
+		}
+
+		start = -1
+	}
+
 	for offset := range len(text) {
 		if !isWordCharacter(text[offset]) {
-			if start >= 0 {
-				if hasLetterAndDigit(text[start:offset]) {
-					mixed = append(mixed, word{start: start, end: offset})
-				}
-
-				start = -1
-			}
+			endWord(offset)
 
 			continue
 		}
 
 		if start < 0 {
 			start = offset
+
+			continue
+		}
+
+		if splitsWord(text, offset) {
+			endWord(offset)
+			start = offset
 		}
 	}
 
-	if start >= 0 && hasLetterAndDigit(text[start:]) {
-		mixed = append(mixed, word{start: start, end: len(text)})
-	}
+	endWord(len(text))
 
 	return mixed
 }
@@ -278,33 +328,14 @@ func runsIn(text string) []run {
 		current = nil
 	}
 
-	for offset := range len(text) {
-		if !isWordCharacter(text[offset]) {
-			if start >= 0 {
-				finish(offset)
+	endWord := func(end int) {
+		each := word{start: start, end: end}
+		start = -1
 
-				start = -1
-			}
-
-			continue
-		}
-
-		if start < 0 {
-			start = offset
-		}
-
-		next := offset + 1
-		if next < len(text) && isWordCharacter(text[next]) {
-			continue
-		}
-
-		each := word{start: start, end: next}
 		if !isNumberWord(text, each, &buf) {
-			finish(next)
+			finish(end)
 
-			start = -1
-
-			continue
+			return
 		}
 
 		if len(current) > 0 && !joinsRun(text[current[len(current)-1].end:each.start]) {
@@ -312,12 +343,34 @@ func runsIn(text string) []run {
 		}
 
 		current = append(current, each)
-		start = -1
 	}
 
-	if len(current) > 0 {
-		finish(len(text))
+	for offset := range len(text) {
+		if !isWordCharacter(text[offset]) {
+			if start >= 0 {
+				endWord(offset)
+			}
+
+			continue
+		}
+
+		if start < 0 {
+			start = offset
+
+			continue
+		}
+
+		if splitsWord(text, offset) {
+			endWord(offset)
+			start = offset
+		}
 	}
+
+	if start >= 0 {
+		endWord(len(text))
+	}
+
+	finish(len(text))
 
 	return runs
 }

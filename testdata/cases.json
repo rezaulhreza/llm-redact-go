@@ -1243,6 +1243,25 @@
     "blocked": false
   },
   {
+    "name": "phone number touching cjk text is taken whole",
+    "input": "連絡先は+81.3-5555-0100です。",
+    "output": "連絡先は[PHONE_1]です。",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "a phone prefix inside a longer run is not taken",
+    "input": "Call 085 7394 216 158.",
+    "output": "Call 085 7394 216 158.",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "date after an account number is not the account number",
     "input": "Account number 12345678, effective 15.08.2026.",
     "output": "Account number [ACCOUNT_NUMBER_1], effective 15.08.2026.",
