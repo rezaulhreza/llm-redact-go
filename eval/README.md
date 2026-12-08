@@ -227,12 +227,12 @@ The CSV files hold one row per kind and mode.
 
 | dataset | tool | view | TP | FP | FN | precision | recall | F1 |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| Nemotron-PII | llm-redact | raw | 10,381 | 714 | 5,886 | 93.6% | 63.8% | 75.9% |
-| Nemotron-PII | llm-redact | in scope | 10,345 | 692 | 3,837 | 93.7% | 72.9% | 82.0% |
+| Nemotron-PII | llm-redact | raw | 10,371 | 219 | 5,896 | 97.9% | 63.7% | 77.2% |
+| Nemotron-PII | llm-redact | in scope | 10,347 | 217 | 3,835 | 98.0% | 73.0% | 83.6% |
 | Nemotron-PII | Presidio | raw | 9,867 | 8,138 | 6,400 | 54.8% | 60.7% | 57.6% |
 | Nemotron-PII | Presidio | in scope | 9,704 | 7,778 | 4,478 | 55.5% | 68.4% | 61.3% |
-| OpenPII | llm-redact | raw | 9,234 | 432 | 7,113 | 95.5% | 56.5% | 71.0% |
-| OpenPII | llm-redact | in scope | 9,081 | 432 | 1,353 | 95.5% | 87.0% | 91.1% |
+| OpenPII | llm-redact | raw | 9,028 | 205 | 7,319 | 97.8% | 55.2% | 70.6% |
+| OpenPII | llm-redact | in scope | 9,008 | 205 | 1,426 | 97.8% | 86.3% | 91.7% |
 | OpenPII | Presidio | raw | 7,653 | 2,815 | 8,694 | 73.1% | 46.8% | 57.1% |
 | OpenPII | Presidio | in scope | 7,230 | 2,718 | 3,204 | 72.7% | 69.3% | 70.9% |
 
@@ -243,12 +243,12 @@ postcode and date of birth for Presidio.
 
 | dataset | tool | view | TP | FP | FN | precision | recall | F1 |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| Nemotron-PII | llm-redact | raw | 8,147 | 647 | 3,970 | 92.6% | 67.2% | 77.9% |
-| Nemotron-PII | llm-redact | in scope | 8,111 | 625 | 2,557 | 92.8% | 76.0% | 83.6% |
+| Nemotron-PII | llm-redact | raw | 8,132 | 154 | 3,985 | 98.1% | 67.1% | 79.7% |
+| Nemotron-PII | llm-redact | in scope | 8,108 | 152 | 2,560 | 98.2% | 76.0% | 85.7% |
 | Nemotron-PII | Presidio | raw | 9,867 | 8,138 | 2,250 | 54.8% | 81.4% | 65.5% |
 | Nemotron-PII | Presidio | in scope | 9,704 | 7,778 | 964 | 55.5% | 91.0% | 68.9% |
-| OpenPII | llm-redact | raw | 9,214 | 413 | 4,102 | 95.7% | 69.2% | 80.3% |
-| OpenPII | llm-redact | in scope | 9,061 | 413 | 1,353 | 95.6% | 87.0% | 91.1% |
+| OpenPII | llm-redact | raw | 9,008 | 186 | 4,308 | 98.0% | 67.6% | 80.0% |
+| OpenPII | llm-redact | in scope | 8,988 | 186 | 1,426 | 98.0% | 86.3% | 91.8% |
 | OpenPII | Presidio | raw | 7,653 | 2,815 | 5,663 | 73.1% | 57.5% | 64.4% |
 | OpenPII | Presidio | in scope | 7,230 | 2,718 | 3,184 | 72.7% | 69.4% | 71.0% |
 
@@ -259,28 +259,28 @@ US SSN. OpenPII has four, card number, email, phone and passport.
 
 | dataset | tool | raw precision | raw recall | raw F1 | scope precision | scope recall | scope F1 |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Nemotron-PII | llm-redact | 93.1% | 63.5% | 75.5% | 93.3% | 72.6% | 81.7% |
-| Nemotron-PII | Presidio | 53.3% | 59.0% | 56.0% | 54.0% | 66.6% | 59.6% |
-| OpenPII | llm-redact | 90.5% | 53.5% | 67.3% | 91.9% | 83.8% | 87.7% |
-| OpenPII | Presidio | 69.1% | 44.3% | 54.0% | 69.4% | 66.1% | 67.7% |
+| Nemotron-PII | llm-redact | 97.8% | 63.6% | 77.1% | 97.8% | 72.8% | 83.5% |
+| Nemotron-PII | Presidio | 53.3% | 59.0% | 56.0% | 54.0% | 66.5% | 59.6% |
+| OpenPII | llm-redact | 95.2% | 53.8% | 68.7% | 95.3% | 84.2% | 89.4% |
+| OpenPII | Presidio | 69.1% | 44.3% | 54.0% | 69.3% | 66.1% | 67.7% |
 
-OpenPII holds gold spans with a trailing space. The trim rule recovers 198 phone
-matches for llm-redact and 172 for Presidio in exact mode.
+OpenPII holds gold spans with a trailing space. Without the trim rule, exact
+mode would count a correct phone finding as a miss.
 
 ### Per kind, llm-redact, both views
 
 Nemotron-PII.
 
 | kind | gold raw | gold scope | raw TP | raw FP | raw FN | raw P | raw R | raw F1 | scope TP | scope FP | scope FN | scope P | scope R | scope F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| card_number | 1,342 | 155 | 153 | 42 | 1,189 | 78.5% | 11.4% | 19.9% | 153 | 42 | 2 | 78.5% | 98.7% | 87.4% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| card_number | 1,342 | 155 | 153 | 41 | 1,189 | 78.9% | 11.4% | 19.9% | 153 | 41 | 2 | 78.9% | 98.7% | 87.7% |
 | card_security_code | 489 | 489 | 471 | 2 | 18 | 99.6% | 96.3% | 97.9% | 471 | 2 | 18 | 99.6% | 96.3% | 97.9% |
-| account_number | 1,729 | 1,729 | 890 | 185 | 839 | 82.8% | 51.5% | 63.5% | 890 | 180 | 839 | 83.2% | 51.5% | 63.6% |
-| date_of_birth | 1,808 | 1,808 | 1,707 | 55 | 101 | 96.9% | 94.4% | 95.6% | 1,707 | 55 | 101 | 96.9% | 94.4% | 95.6% |
+| account_number | 1,729 | 1,729 | 888 | 23 | 841 | 97.5% | 51.4% | 67.3% | 888 | 23 | 841 | 97.5% | 51.4% | 67.3% |
+| date_of_birth | 1,808 | 1,808 | 1,712 | 53 | 96 | 97.0% | 94.7% | 95.8% | 1,712 | 53 | 96 | 97.0% | 94.7% | 95.8% |
 | email | 5,442 | 5,442 | 5,415 | 15 | 27 | 99.7% | 99.5% | 99.6% | 5,415 | 15 | 27 | 99.7% | 99.5% | 99.6% |
-| phone | 3,023 | 2,762 | 1,113 | 247 | 1,910 | 81.8% | 36.8% | 50.8% | 1,077 | 233 | 1,685 | 82.2% | 39.0% | 52.9% |
+| phone | 3,023 | 2,762 | 1,103 | 5 | 1,920 | 99.6% | 36.5% | 53.4% | 1,079 | 5 | 1,683 | 99.5% | 39.1% | 56.1% |
 | postcode | 651 | 15 | 15 | 0 | 636 | 100.0% | 2.3% | 4.5% | 15 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| us_ssn | 581 | 580 | 576 | 158 | 5 | 78.5% | 99.1% | 87.6% | 576 | 155 | 4 | 78.8% | 99.3% | 87.9% |
+| us_ssn | 581 | 580 | 573 | 70 | 8 | 89.1% | 98.6% | 93.6% | 573 | 68 | 7 | 89.4% | 98.8% | 93.9% |
 | passport | 0 | 0 | 0 | 7 | 0 | 0.0% | 0.0% | 0.0% | 0 | 7 | 0 | 0.0% | 0.0% | 0.0% |
 | generic_secret | 1,202 | 1,202 | 41 | 10 | 1,161 | 80.4% | 3.4% | 6.5% | 41 | 10 | 1,161 | 80.4% | 3.4% | 6.5% |
 
@@ -290,15 +290,15 @@ claimed kind, for this dataset, so the findings are outside the overall row.
 OpenPII.
 
 | kind | gold raw | gold scope | raw TP | raw FP | raw FN | raw P | raw R | raw F1 | scope TP | scope FP | scope FN | scope P | scope R | scope F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| card_number | 2,316 | 223 | 157 | 23 | 2,159 | 87.2% | 6.8% | 12.6% | 155 | 23 | 68 | 87.1% | 69.5% | 77.3% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| card_number | 2,316 | 223 | 167 | 22 | 2,149 | 88.4% | 7.2% | 13.3% | 166 | 22 | 57 | 88.3% | 74.4% | 80.8% |
 | email | 5,453 | 5,453 | 5,434 | 10 | 19 | 99.8% | 99.7% | 99.7% | 5,420 | 10 | 33 | 99.8% | 99.4% | 99.6% |
-| phone | 4,057 | 3,283 | 3,324 | 326 | 733 | 91.1% | 81.9% | 86.3% | 3,187 | 326 | 96 | 90.7% | 97.1% | 93.8% |
+| phone | 4,057 | 3,283 | 3,107 | 102 | 950 | 96.8% | 76.6% | 85.5% | 3,102 | 102 | 181 | 96.8% | 94.5% | 95.6% |
 | postcode | 3,031 | 20 | 20 | 19 | 3,011 | 51.3% | 0.7% | 1.3% | 20 | 19 | 0 | 51.3% | 100.0% | 67.8% |
-| us_ssn | 0 | 0 | 0 | 41 | 0 | 0.0% | 0.0% | 0.0% | 0 | 41 | 0 | 0.0% | 0.0% | 0.0% |
-| passport | 1,490 | 1,455 | 299 | 54 | 1,191 | 84.7% | 20.1% | 32.4% | 299 | 54 | 1,156 | 84.7% | 20.6% | 33.1% |
+| us_ssn | 0 | 0 | 0 | 35 | 0 | 0.0% | 0.0% | 0.0% | 0 | 35 | 0 | 0.0% | 0.0% | 0.0% |
+| passport | 1,490 | 1,455 | 300 | 52 | 1,190 | 85.2% | 20.1% | 32.6% | 300 | 52 | 1,155 | 85.2% | 20.6% | 33.2% |
 
-No gold us_ssn spans exist in this dataset. The 41 US SSN findings are false
+No gold us_ssn spans exist in this dataset. The 35 US SSN findings are false
 positives on social and tax numbers.
 
 ### Per kind, Presidio, both views
@@ -306,28 +306,28 @@ positives on social and tax numbers.
 Nemotron-PII.
 
 | kind | gold raw | gold scope | raw TP | raw FP | raw FN | raw P | raw R | raw F1 | scope TP | scope FP | scope FN | scope P | scope R | scope F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | card_number | 1,342 | 155 | 154 | 41 | 1,188 | 79.0% | 11.5% | 20.0% | 154 | 41 | 1 | 79.0% | 99.4% | 88.0% |
 | card_security_code | 489 | 489 | 0 | 0 | 489 | 0.0% | 0.0% | 0.0% | 0 | 0 | 489 | 0.0% | 0.0% | 0.0% |
 | account_number | 1,729 | 1,729 | 885 | 3,754 | 844 | 19.1% | 51.2% | 27.8% | 885 | 3,703 | 844 | 19.3% | 51.2% | 28.0% |
 | date_of_birth | 1,808 | 1,808 | 0 | 0 | 1,808 | 0.0% | 0.0% | 0.0% | 0 | 0 | 1,808 | 0.0% | 0.0% | 0.0% |
 | email | 5,442 | 5,442 | 5,400 | 14 | 42 | 99.7% | 99.2% | 99.5% | 5,400 | 14 | 42 | 99.7% | 99.2% | 99.5% |
-| phone | 3,023 | 2,762 | 2,850 | 2,983 | 173 | 48.9% | 94.3% | 64.4% | 2,687 | 2,687 | 75 | 50.0% | 97.3% | 66.1% |
+| phone | 3,023 | 2,762 | 2,850 | 2,983 | 173 | 48.9% | 94.3% | 64.4% | 2,687 | 2,687 | 75 | 50.0% | 97.3% | 66.0% |
 | postcode | 651 | 15 | 0 | 0 | 651 | 0.0% | 0.0% | 0.0% | 0 | 0 | 15 | 0.0% | 0.0% | 0.0% |
-| us_ssn | 581 | 580 | 578 | 1,346 | 3 | 30.0% | 99.5% | 46.1% | 578 | 1,333 | 2 | 30.3% | 99.7% | 46.4% |
+| us_ssn | 581 | 580 | 578 | 1,346 | 3 | 30.0% | 99.5% | 46.2% | 578 | 1,333 | 2 | 30.2% | 99.7% | 46.4% |
 | passport | 0 | 0 | 0 | 1,589 | 0 | 0.0% | 0.0% | 0.0% | 0 | 1,586 | 0 | 0.0% | 0.0% | 0.0% |
 | generic_secret | 1,202 | 1,202 | 0 | 0 | 1,202 | 0.0% | 0.0% | 0.0% | 0 | 0 | 1,202 | 0.0% | 0.0% | 0.0% |
 
 OpenPII.
 
 | kind | gold raw | gold scope | raw TP | raw FP | raw FN | raw P | raw R | raw F1 | scope TP | scope FP | scope FN | scope P | scope R | scope F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| card_number | 2,316 | 223 | 154 | 7 | 2,162 | 95.7% | 6.6% | 12.4% | 154 | 7 | 69 | 95.7% | 69.1% | 80.2% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| card_number | 2,316 | 223 | 154 | 7 | 2,162 | 95.7% | 6.7% | 12.4% | 154 | 7 | 69 | 95.7% | 69.1% | 80.2% |
 | email | 5,453 | 5,453 | 5,354 | 9 | 99 | 99.8% | 98.2% | 99.0% | 5,354 | 9 | 99 | 99.8% | 98.2% | 99.0% |
 | phone | 4,057 | 3,283 | 1,888 | 1,809 | 2,169 | 51.1% | 46.5% | 48.7% | 1,465 | 1,761 | 1,818 | 45.4% | 44.6% | 45.0% |
 | postcode | 3,031 | 20 | 0 | 0 | 3,031 | 0.0% | 0.0% | 0.0% | 0 | 0 | 20 | 0.0% | 0.0% | 0.0% |
 | us_ssn | 0 | 0 | 0 | 1,291 | 0 | 0.0% | 0.0% | 0.0% | 0 | 1,202 | 0 | 0.0% | 0.0% | 0.0% |
-| passport | 1,490 | 1,455 | 257 | 990 | 1,233 | 20.6% | 17.2% | 18.8% | 257 | 941 | 1,198 | 21.5% | 17.7% | 19.4% |
+| passport | 1,490 | 1,455 | 257 | 990 | 1,233 | 20.6% | 17.2% | 18.8% | 257 | 941 | 1,198 | 21.4% | 17.7% | 19.4% |
 
 ### Names and addresses, Presidio only, raw view
 
@@ -365,7 +365,7 @@ end in `-t50.csv`.
 
 | dataset | llm-redact p50 | llm-redact p95 | llm-redact throughput | Presidio throughput, 4 processes |
 |---|---:|---:|---:|---:|
-| Nemotron-PII | 0.06 ms | 0.29 ms | 69,000 records/s | 106 records/s |
+| Nemotron-PII | 0.06 ms | 0.28 ms | 67,000 records/s | 106 records/s |
 | OpenPII | 0.02 ms | 0.11 ms | 171,000 records/s | 274 records/s |
 
 Presidio spends about 9.5 ms of wall time per record on Nemotron and 3.6 ms on
@@ -377,13 +377,13 @@ is about two orders of magnitude faster because it uses rules and checksums.
 Card number recall in the raw view is limited by the datasets, not by the
 detector. Only 11.5% of Nemotron card numbers and 9.6% of OpenPII card numbers
 pass Luhn. In the in-scope view, llm-redact finds 98.7% of the 155 valid
-Nemotron cards and 69.5% of the 223 valid OpenPII cards. Presidio finds 99.4%
+Nemotron cards and 74.4% of the 223 valid OpenPII cards. Presidio finds 99.4%
 and 69.1%. The remaining misses are Luhn-valid numbers that do not match a known
 brand prefix or an accepted length.
 
 Phone numbers show the scope difference clearly. The package claims UK formats
-and numbers with a plus sign. In scope it finds 39.0% of Nemotron phones, which
-are mostly plain US numbers, and 97.1% of OpenPII phones. Presidio is the
+and numbers with a plus sign. In scope it finds 39.1% of Nemotron phones, which
+are mostly plain US numbers, and 94.5% of OpenPII phones. Presidio is the
 opposite, 97.3% on Nemotron and 44.6% on OpenPII.
 
 Postcode is the clearest example of why the second view matters. The in-scope
@@ -392,7 +392,7 @@ finds none. The raw recall of 2.3% and 0.7% only says that most gold postcodes
 are not UK.
 
 Account numbers are a shared weakness. Both tools find about half. The package
-has the better precision, 83.2% against 19.3% on Nemotron. US SSNs are a shared
+has the better precision, 97.5% against 19.3% on Nemotron. US SSNs are a shared
 strength, with about 99% recall, again with better precision from the package.
 
 Passport numbers stay near 20% recall for both tools, because a passport number
@@ -412,11 +412,7 @@ helps on the noisier dataset and is close to neutral on the other.
 These examples are invented. They show the shape of the mistake. No text comes
 from a dataset.
 
-- A phone detector reads a date range, as in "Coverage period 01.01.2024 - 31.12.2024".
-- A phone detector reads an account number, as in "Account number 007-2417-635182".
-- A US SSN detector takes the nine-digit prefix of a phone number when an SSN word is nearby, as in "SSN on file. Call 216-547-9007."
-- An account number detector takes a date near an account label, as in "Account number 12345678. Deposit on 2024-01-15."
-- A card detector takes a coordinate pair that passes Luhn by chance, as in "45.123456, -93.654321".
+- A card detector takes a coordinate pair that passes Luhn by chance, as in "Coordinate pair 45.123456, -93.654321".
 - A passport detector takes a nearby tax ID when a passport word appears later, as in "Tax ID F7871710Q. Passport on file."
 
 ## Limits
