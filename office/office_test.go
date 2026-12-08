@@ -414,10 +414,7 @@ func FuzzTextRewriter(f *testing.F) {
 	f.Fuzz(func(_ *testing.T, input string) {
 		item := &part{data: []byte(input)}
 
-		turns, err := parsePart(item, partWord)
-		if err != nil {
-			return
-		}
+		turns := parsePart(item)
 
 		session := redact.NewPolicy().Session()
 		inputs := make([]string, len(turns))
@@ -438,4 +435,213 @@ func FuzzTextRewriter(f *testing.F) {
 
 		_ = applyEdits(item.data, buildEdits(item))
 	})
+}
+
+// minimalWord is a Word document with no data.
+const minimalWord = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>text</w:t></w:r></w:p></w:body></w:document>`
+
+// redactDocument redacts a Word fixture with one extra part.
+func redactDocument(t *testing.T, main string, extra []entry) []byte {
+	t.Helper()
+
+	entries := []entry{
+		{name: "[Content_Types].xml", data: wordContentTypes},
+		{name: "word/document.xml", data: main},
+	}
+	entries = append(entries, extra...)
+
+	document := buildZip(t, entries)
+
+	output, err := Redact(redact.NewPolicy().Session(), document)
+	if err != nil {
+		t.Fatalf("Redact() error = %v", err)
+	}
+
+	return output
+}
+
+// partHasLabel asserts that a part keeps no address and holds a label.
+func partHasLabel(t *testing.T, output []byte, name string, substrings ...string) {
+	t.Helper()
+
+	part := string(archiveEntry(t, output, name))
+
+	if strings.Contains(part, "sam@example.com") || strings.Contains(part, "owner@example.com") {
+		t.Errorf("%s holds an address: %s", name, part)
+	}
+
+	if !strings.Contains(part, "[EMAIL_1]") {
+		t.Errorf("%s holds no label: %s", name, part)
+	}
+
+	for _, want := range substrings {
+		if !strings.Contains(part, want) {
+			t.Errorf("%s = %s, want %q", name, part, want)
+		}
+	}
+}
+
+func TestRedactDocumentLeaks(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{
+			name: "text box run after nested paragraph",
+			body: `<w:p><w:r><w:t>before </w:t></w:r><w:r><w:txbxContent><w:p><w:r><w:t>inner text</w:t></w:r></w:p></w:txbxContent></w:r><w:r><w:t>after sam@example.com</w:t></w:r></w:p>`,
+			want: []string{`<w:t>after [EMAIL_1]</w:t>`},
+		},
+		{
+			name: "deleted text",
+			body: `<w:p><w:del><w:r><w:delText>mail sam@example.com</w:delText></w:r></w:del></w:p>`,
+			want: []string{`<w:delText>mail [EMAIL_1]</w:delText>`},
+		},
+		{
+			name: "field instruction",
+			body: `<w:p><w:r><w:instrText> HYPERLINK "mailto:sam@example.com" </w:instrText></w:r></w:p>`,
+			want: []string{`mailto:[EMAIL_1]`},
+		},
+		{
+			name: "alt text",
+			body: `<w:p><w:r><w:drawing><wp:docPr id="1" name="pic" descr="sam@example.com"/></w:drawing></w:r></w:p>`,
+			want: []string{`descr="[EMAIL_1]"`, `id="1"`},
+		},
+		{
+			name: "table caption",
+			body: `<w:tbl><w:tblPr><w:tblCaption w:val="sam@example.com"/></w:tblPr></w:tbl>`,
+			want: []string{`w:val="[EMAIL_1]"`},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			main := `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>` + test.body + `</w:body></w:document>`
+			output := redactDocument(t, main, nil)
+			partHasLabel(t, output, "word/document.xml", test.want...)
+		})
+	}
+}
+
+func TestRedactPartLeaks(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		part string
+		xml  string
+		want []string
+	}{
+		{
+			name: "glossary",
+			part: "word/glossary/document.xml",
+			xml:  `<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>sam@example.com</w:t></w:r></w:p></w:body></w:document>`,
+		},
+		{
+			name: "chart title",
+			part: "word/charts/chart1.xml",
+			xml:  `<c:chartSpace xmlns:c="c" xmlns:a="a"><c:title><c:tx><c:rich><a:p><a:r><a:t>sam@example.com</a:t></a:r></a:p></c:rich></c:tx></c:title></c:chartSpace>`,
+		},
+		{
+			name: "custom properties",
+			part: "docProps/custom.xml",
+			xml:  `<Properties xmlns:vt="vt"><property><vt:lpwstr>sam@example.com</vt:lpwstr></property></Properties>`,
+		},
+		{
+			name: "relationship target",
+			part: "word/_rels/document.xml.rels",
+			xml:  `<Relationships><Relationship Id="rId1" Type="http://example.com/hyperlink" Target="mailto:sam@example.com"/></Relationships>`,
+			want: []string{`Id="rId1"`, `Type="http://example.com/hyperlink"`, `Target="mailto:[EMAIL_1]"`},
+		},
+		{
+			name: "excel comments",
+			part: "xl/comments1.xml",
+			xml:  `<comments><comment><text><t>sam@example.com</t></text></comment></comments>`,
+		},
+		{
+			name: "word threaded comments",
+			part: "word/threadedComments/threadedComment1.xml",
+			xml:  `<w15:threadedComment xmlns:w="x"><w:p><w:r><w:t>sam@example.com</w:t></w:r></w:p></w15:threadedComment>`,
+		},
+		{
+			name: "sheet name",
+			part: "xl/workbook.xml",
+			xml:  `<workbook><sheets><sheet name="sam@example.com" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+			want: []string{`name="[EMAIL_1]"`, `sheetId="1"`, `r:id="rId1"`},
+		},
+		{
+			name: "string cell",
+			part: "xl/worksheets/sheet1.xml",
+			xml:  `<worksheet><sheetData><row><c r="A1" t="str"><v>sam@example.com</v></c></row></sheetData></worksheet>`,
+			want: []string{`<c r="A1" t="str"><v>[EMAIL_1]</v></c>`},
+		},
+		{
+			name: "powerpoint comments",
+			part: "ppt/comments/comment1.xml",
+			xml:  `<p:cm xmlns:p="p" xmlns:a="a"><p:txBody><a:p><a:r><a:t>sam@example.com</a:t></a:r></a:p></p:txBody></p:cm>`,
+		},
+		{
+			name: "powerpoint threaded comments",
+			part: "ppt/comments/threadedComment1.xml",
+			xml:  `<p:threadedComment xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>sam@example.com</a:t></a:r></a:p></p:threadedComment>`,
+		},
+		{
+			name: "diagram data",
+			part: "word/diagrams/data1.xml",
+			xml:  `<dgm:dataModel xmlns:dgm="dgm" xmlns:a="a"><a:p><a:r><a:t>sam@example.com</a:t></a:r></a:p></dgm:dataModel>`,
+		},
+		{
+			name: "slide layout",
+			part: "ppt/slideLayouts/slideLayout1.xml",
+			xml:  `<p:sldLayout xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>sam@example.com</a:t></a:r></a:p></p:sldLayout>`,
+		},
+		{
+			name: "slide master",
+			part: "ppt/slideMasters/slideMaster1.xml",
+			xml:  `<p:sldMaster xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>sam@example.com</a:t></a:r></a:p></p:sldMaster>`,
+		},
+		{
+			name: "unknown part",
+			part: "customXml/item1.xml",
+			xml:  `<root>sam@example.com</root>`,
+		},
+		{
+			name: "excel table name",
+			part: "xl/tables/table1.xml",
+			xml:  `<table name="sam@example.com" displayName="sam@example.com" id="1"/>`,
+			want: []string{`name="[EMAIL_1]"`, `displayName="[EMAIL_1]"`, `id="1"`},
+		},
+		{
+			name: "excel chart value",
+			part: "xl/charts/chart1.xml",
+			xml:  `<c:chartSpace xmlns:c="c"><c:pt><c:v>sam@example.com</c:v></c:pt></c:chartSpace>`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			output := redactDocument(t, minimalWord, []entry{{name: test.part, data: test.xml}})
+			partHasLabel(t, output, test.part, test.want...)
+		})
+	}
+}
+
+func TestStructuralAttributesStay(t *testing.T) {
+	t.Parallel()
+
+	main := `<w:document xmlns:w="w" xmlns:r="r"><w:body><w:p w:rsidR="00AB" w14:paraId="1A2B3C4D"><w:r><w:t>mail sam@example.com</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblCaption w:val="123"/></w:tblPr></w:tbl></w:body></w:document>`
+	output := redactDocument(t, main, nil)
+	part := string(archiveEntry(t, output, "word/document.xml"))
+
+	for _, want := range []string{`xmlns:w="w"`, `xmlns:r="r"`, `w:rsidR="00AB"`, `w14:paraId="1A2B3C4D"`, `w:val="TableGrid"`, `w:val="123"`} {
+		if !strings.Contains(part, want) {
+			t.Errorf("document = %s, want %q kept", part, want)
+		}
+	}
 }

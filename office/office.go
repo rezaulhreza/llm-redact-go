@@ -34,6 +34,22 @@ const (
 	PowerPoint
 )
 
+// String returns the format as it appears in a report.
+func (format Format) String() string {
+	switch format {
+	case Word:
+		return "Word document"
+	case Excel:
+		return "Excel workbook"
+	case PowerPoint:
+		return "PowerPoint presentation"
+	case Unknown:
+		return "Office document"
+	}
+
+	return "Office document"
+}
+
 // Errors that a caller can test with errors.Is.
 var (
 	// ErrNotOffice reports a document that is not Word, Excel or PowerPoint.
@@ -153,19 +169,21 @@ type part struct {
 
 // turn is one paragraph, string or numeric cell.
 type turn struct {
-	part   *part
-	input  string
-	output string
-	text   []textElement
-	cell   *numericCell
-	edits  []edit
+	part      *part
+	anchor    int
+	input     string
+	output    string
+	text      []textElement
+	cell      *numericCell
+	attribute *attributeValue
+	edits     []edit
 }
 
 // openArchive checks the archive before any entry is read.
 func openArchive(document []byte, options Options) (*zip.Reader, error) {
 	reader, err := zip.NewReader(bytes.NewReader(document), int64(len(document)))
 	if err != nil {
-		return nil, ErrNotOffice
+		return nil, fmt.Errorf("%w: %w", ErrNotOffice, err)
 	}
 
 	options = options.withDefaults()
@@ -295,8 +313,7 @@ func collectParts(reader *zip.Reader, options Options) ([]*part, []*turn, error)
 	var turns []*turn
 
 	for _, file := range reader.File {
-		kind, isText := partKindFor(file.Name)
-		if !isText {
+		if !isXMLPart(file.Name) {
 			continue
 		}
 
@@ -308,11 +325,7 @@ func collectParts(reader *zip.Reader, options Options) ([]*part, []*turn, error)
 		remaining -= int64(len(data))
 
 		item := &part{file: file, data: data}
-
-		item.turns, err = parsePart(item, kind)
-		if err != nil {
-			return nil, nil, err
-		}
+		item.turns = parsePart(item)
 
 		parts = append(parts, item)
 		turns = append(turns, item.turns...)
@@ -366,26 +379,8 @@ func writeArchive(reader *zip.Reader, parts []*part) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// partKindFor reports whether a part holds text that this package reads.
-func partKindFor(name string) (partKind, bool) {
-	switch {
-	case name == "word/document.xml",
-		strings.HasPrefix(name, "word/header") && strings.HasSuffix(name, ".xml"),
-		strings.HasPrefix(name, "word/footer") && strings.HasSuffix(name, ".xml"),
-		name == "word/footnotes.xml",
-		name == "word/endnotes.xml",
-		name == "word/comments.xml":
-		return partWord, true
-	case strings.HasPrefix(name, "ppt/slides/slide") && strings.HasSuffix(name, ".xml"),
-		strings.HasPrefix(name, "ppt/notesSlides/notesSlide") && strings.HasSuffix(name, ".xml"):
-		return partPowerPoint, true
-	case name == "xl/sharedStrings.xml":
-		return partExcelStrings, true
-	case strings.HasPrefix(name, "xl/worksheets/") && strings.HasSuffix(name, ".xml"):
-		return partExcelSheet, true
-	case name == "docProps/core.xml", name == "docProps/app.xml":
-		return partProps, true
-	}
-
-	return 0, false
+// isXMLPart reports whether an entry can hold XML text. The rule is by
+// suffix, not by a list of known names, so a new part cannot slip past.
+func isXMLPart(name string) bool {
+	return strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".rels")
 }
