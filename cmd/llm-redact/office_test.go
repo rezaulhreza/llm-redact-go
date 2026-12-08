@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -136,7 +137,8 @@ func TestCheckOfficeWritesOutput(t *testing.T) {
 		t.Fatalf("Stat() error = %v", err)
 	}
 
-	if info.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits and reports 0666 for any writable file.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %o, want 600", info.Mode().Perm())
 	}
 }
