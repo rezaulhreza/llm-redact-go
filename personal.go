@@ -277,6 +277,12 @@ func (st *scan) phones() {
 				continue
 			}
 
+			// A coordinate is never written with a leading plus, and a phone
+			// number with one can hold two groups that look like a pair.
+			if !each.plus && spansCoordinate(candidate) {
+				continue
+			}
+
 			if askedForAccount && answersAccount(text, start) {
 				continue
 			}

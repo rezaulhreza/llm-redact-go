@@ -114,6 +114,38 @@ func TestPhonesAreNotDates(t *testing.T) {
 	}
 }
 
+// TestPhonesAreNotCoordinates checks that a latitude and a longitude, which
+// are decimal numbers, are not taken for a phone number.
+func TestPhonesAreNotCoordinates(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+	}{
+		{name: "a pair with a comma", input: "Position 44.1234, -89.5678 on the map."},
+		{name: "a pair without a minus", input: "Position 44.1234, 20.5678 on the map."},
+		{name: "a pair with two spaces", input: "Position 44.1234  -0.5678 on the map."},
+		{name: "a single negative longitude", input: "The longitude is -0.1278."},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := Text(test.input); got != test.input {
+				t.Errorf("Text(%q) = %q, want the input unchanged", test.input, got)
+			}
+		})
+	}
+
+	// Dots are group separators in a phone number, so a dotted number is
+	// still a phone.
+	const dotted = "Call 0207.946.0958."
+	if got, want := mustText(t, dotted), "Call [PHONE_1]."; got != want {
+		t.Errorf("Text(%q) = %q, want %q", dotted, got, want)
+	}
+}
+
 // TestPhonesAreNotAccountNumbers checks that a reference after an account
 // question is left to the account rule, and that a phone number later in the
 // same sentence is still found.

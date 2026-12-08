@@ -525,6 +525,106 @@ func isDateRange(value string) bool {
 	return strings.Contains(value, " - ") || strings.Contains(value, "--")
 }
 
+// spansCoordinate reports whether value holds a latitude and a longitude, or
+// a signed decimal. Both are decimal numbers, and a phone number is written
+// with dots as group separators, so a phone has no signed part and its whole
+// parts are longer than three digits.
+func spansCoordinate(value string) bool {
+	for point := range len(value) {
+		if value[point] != '.' {
+			continue
+		}
+
+		start, end, ok := decimalPoint(value, point)
+		if !ok {
+			continue
+		}
+
+		if start > 0 && value[start-1] == '-' {
+			return true
+		}
+
+		if startsSecondDecimal(value, end) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// decimalPoint returns the bounds of the decimal number whose point is at
+// index. A coordinate has a whole part of one to three digits and a fraction
+// of two to seven, which a phone number never has.
+func decimalPoint(value string, point int) (start, end int, ok bool) {
+	start = point
+	for start > 0 && isDigitByte(value[start-1]) {
+		start--
+	}
+
+	end = point + 1
+	for end < len(value) && isDigitByte(value[end]) {
+		end++
+	}
+
+	whole, fraction := point-start, end-point-1
+	if whole < 1 || whole > 3 || fraction < 2 || fraction > 7 {
+		return 0, 0, false
+	}
+
+	return start, end, true
+}
+
+// startsSecondDecimal reports whether the text after end, past a comma or
+// spaces and an optional minus sign, is another decimal. Two decimals in that
+// form are a latitude and a longitude.
+func startsSecondDecimal(value string, end int) bool {
+	next := end
+	for next < len(value) && (value[next] == ' ' || value[next] == '\t' || value[next] == ',') {
+		next++
+	}
+
+	if next == end {
+		return false
+	}
+
+	if next < len(value) && value[next] == '-' {
+		next++
+	}
+
+	return startsDecimal(value, next)
+}
+
+// startsDecimal reports whether text[from:] starts with a decimal number whose
+// whole part is one to three digits and whose fraction is two to seven.
+func startsDecimal(text string, from int) bool {
+	digits := 0
+
+	for from < len(text) && isDigitByte(text[from]) {
+		from++
+		digits++
+	}
+
+	if digits < 1 || digits > 3 || from >= len(text) || text[from] != '.' {
+		return false
+	}
+
+	from++
+	digits = 0
+
+	// The fraction must have two to seven digits.
+	for from < len(text) && isDigitByte(text[from]) {
+		from++
+		digits++
+	}
+
+	return digits >= 2 && digits <= 7
+}
+
+// isDigitByte reports whether a byte is one of the digits 0 to 9.
+func isDigitByte(character byte) bool {
+	return character >= '0' && character <= '9'
+}
+
 // amountInRun matches a number written as an amount of money: a group of three
 // digits after a comma, or a full stop and two digits at the end. An account
 // number is written with neither, and an amount placed near an account label

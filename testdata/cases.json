@@ -1262,6 +1262,32 @@
     "blocked": false
   },
   {
+    "name": "coordinate pair is not a phone",
+    "input": "Position 44.1234, -89.5678 on the map.",
+    "output": "Position 44.1234, -89.5678 on the map.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "coordinate pair without a minus is not a phone",
+    "input": "Position 44.1234 20.5678 on the map.",
+    "output": "Position 44.1234 20.5678 on the map.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "dotted phone is still a phone",
+    "input": "Call 0207.946.0958.",
+    "output": "Call [PHONE_1].",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
     "name": "date after an account number is not the account number",
     "input": "Account number 12345678, effective 15.08.2026.",
     "output": "Account number [ACCOUNT_NUMBER_1], effective 15.08.2026.",

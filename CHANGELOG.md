@@ -18,6 +18,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   that is too long is left alone, rather than redacted in part. A digit run
   that touches text in another script, such as CJK, now ends at that text, so
   the whole number is found.
+- A latitude and a longitude, such as 51.5074, -0.1278, are no longer reported
+  as a phone number.
 - A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
   a phone number.
 - A number written after an account label is no longer reported as a phone
