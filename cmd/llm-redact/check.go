@@ -86,7 +86,8 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	code := 0
 
-	if _, isOffice := office.Detect(data); isOffice {
+	if format, isOffice := office.Detect(data); isOffice {
+		_, _ = fmt.Fprintln(stderr, format)
 		code = checkOffice(session, data, *outputPath, stderr)
 	} else if officeName(path) {
 		_, _ = fmt.Fprintf(stderr, "llm-redact check: %s is not a valid Office document\n", path)

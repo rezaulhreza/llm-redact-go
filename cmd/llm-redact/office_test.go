@@ -115,8 +115,10 @@ func TestCheckOfficeWritesOutput(t *testing.T) {
 		t.Errorf("stdout = %q, want empty for an Office document", stdout)
 	}
 
-	if !strings.Contains(stderr, "email: 1 mask") {
-		t.Errorf("stderr = %q, want the summary", stderr)
+	for _, want := range []string{"Word document", "email: 1 mask"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
 	}
 
 	written, err := os.ReadFile(output) //nolint:gosec // the test names the output
@@ -150,8 +152,8 @@ func TestCheckOfficeClean(t *testing.T) {
 		t.Errorf("exit = %d, want 0", code)
 	}
 
-	if stderr != "no findings\n" {
-		t.Errorf("stderr = %q, want no findings", stderr)
+	if !strings.Contains(stderr, "Word document") || !strings.Contains(stderr, "no findings") {
+		t.Errorf("stderr = %q, want the format and no findings", stderr)
 	}
 
 	if _, err := os.Stat(output); err != nil {
