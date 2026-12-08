@@ -51,6 +51,7 @@ MAX_WORKERS = 4
 analyzer = None
 reverse = {}
 extra_types = {}
+threshold = 0.0
 
 
 def engine_for(model: str):
@@ -71,12 +72,18 @@ def engine_for(model: str):
     )
 
 
-def start_worker(model: str, entity_map: dict[str, str], extra: dict[str, str]) -> None:
+def start_worker(
+    model: str,
+    entity_map: dict[str, str],
+    extra: dict[str, str],
+    minimum: float,
+) -> None:
     """Create one analyzer in a worker process."""
-    global analyzer, reverse, extra_types
+    global analyzer, reverse, extra_types, threshold
     analyzer = engine_for(model)
     reverse = entity_map
     extra_types = extra
+    threshold = minimum
 
 
 def byte_index(text: str) -> list[int]:
@@ -98,6 +105,9 @@ def analyse(record: dict) -> dict:
     spans = []
 
     for result in analyzer.analyze(text=text, language="en"):
+        if result.score < threshold:
+            continue
+
         if result.start < 0 or result.end > len(text) or result.start >= result.end:
             continue
 
@@ -152,7 +162,21 @@ def choose_model(requested: str) -> str:
     return fallback
 
 
-def write_predictions(path: Path, records: list[dict], model: str, workers: int) -> int:
+def suffix(threshold_value: float) -> str:
+    """Return the file suffix for a threshold, empty at zero."""
+    if threshold_value == 0:
+        return ""
+
+    return f"-t{round(threshold_value * 100)}"
+
+
+def write_predictions(
+    path: Path,
+    records: list[dict],
+    model: str,
+    workers: int,
+    minimum: float,
+) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     written = 0
@@ -161,7 +185,7 @@ def write_predictions(path: Path, records: list[dict], model: str, workers: int)
         with ProcessPoolExecutor(
             max_workers=workers,
             initializer=start_worker,
-            initargs=(model, reverse, extra_types),
+            initargs=(model, reverse, extra_types, minimum),
         ) as pool:
             for result in pool.map(analyse, records, chunksize=20):
                 json.dump(result, output, ensure_ascii=False)
@@ -195,20 +219,32 @@ def load_entity_map(mapping_path: Path) -> tuple[dict[str, str], dict[str, str]]
     return reverse, extra
 
 
-def score(dataset: str, details: dict, work: Path, repo: Path, workers: int, model: str) -> None:
+def score(
+    dataset: str,
+    details: dict,
+    work: Path,
+    repo: Path,
+    workers: int,
+    model: str,
+    minimum: float,
+) -> None:
     gold = work / details["gold"]
     if not gold.exists():
         raise SystemExit(f"{gold} is missing. Run eval/scripts/download.py first.")
 
     records = read_gold(gold)
-    predictions = work / "predictions" / f"{dataset}-presidio.jsonl"
+    name = suffix(minimum)
+    predictions = work / "predictions" / f"{dataset}-presidio{name}.jsonl"
 
-    print(f"{dataset}: {len(records)} records, model {model}", file=sys.stderr)
-    written = write_predictions(predictions, records, model, workers)
+    print(
+        f"{dataset}: {len(records)} records, model {model}, threshold {minimum}",
+        file=sys.stderr,
+    )
+    written = write_predictions(predictions, records, model, workers, minimum)
 
     results = repo / "eval" / "results"
     results.mkdir(parents=True, exist_ok=True)
-    csv_path = results / f"{dataset}-presidio.csv"
+    csv_path = results / f"{dataset}-presidio{name}.csv"
 
     command = [
         "go",
@@ -258,6 +294,12 @@ def main() -> int:
         default=min(MAX_WORKERS, os.cpu_count() or 1),
         help="Presidio processes",
     )
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=0.0,
+        help="minimum Presidio score, zero keeps every detection",
+    )
     args = parser.parse_args()
 
     repo = Path(__file__).resolve().parents[2]
@@ -269,7 +311,7 @@ def main() -> int:
     globals()["extra_types"] = extra_types
 
     for name in names:
-        score(name, DATASETS[name], args.work, repo, args.workers, model)
+        score(name, DATASETS[name], args.work, repo, args.workers, model, args.threshold)
 
     return 0
 
