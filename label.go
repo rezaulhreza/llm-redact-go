@@ -9,7 +9,7 @@ var labelPattern = func() string {
 		names[index] = strings.ToUpper(kind.String())
 	}
 
-	return `\[(?:` + strings.Join(names, "|") + `)_([0-9]+)\]`
+	return `\[(` + strings.Join(names, "|") + `)_([0-9]+)\]`
 }()
 
 // labelKind returns the kind part of a label, such as "email" for "[EMAIL_1]".
@@ -24,7 +24,7 @@ func labelKind(label string) string {
 
 // LabelPattern returns a regular expression that matches every label this
 // package writes, such as [EMAIL_1] or [CARD_NUMBER_2]. The first group holds
-// the number.
+// the kind as it is written in the label, and the second holds the number.
 //
 // Use it to find labels in stored or redacted text, for example to count what
 // was removed. The expression uses RE2 syntax only, which most SQL engines

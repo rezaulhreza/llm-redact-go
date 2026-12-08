@@ -85,3 +85,27 @@ func TestLabelPatternCoversEveryKind(t *testing.T) {
 		}
 	}
 }
+
+// TestLabelPatternGroups checks that a caller can read the kind and the
+// number from a match, which is what a count by kind needs.
+func TestLabelPatternGroups(t *testing.T) {
+	t.Parallel()
+
+	pattern := regexp.MustCompile(LabelPattern())
+
+	tests := []struct {
+		label, kind, number string
+	}{
+		{"[EMAIL_1]", "EMAIL", "1"},
+		{"[CARD_NUMBER_12]", "CARD_NUMBER", "12"},
+		{"[PASSPORT_MRZ_3]", "PASSPORT_MRZ", "3"},
+		{"[UK_NI_NUMBER_2]", "UK_NI_NUMBER", "2"},
+	}
+
+	for _, test := range tests {
+		match := pattern.FindStringSubmatch(test.label)
+		if len(match) != 3 || match[1] != test.kind || match[2] != test.number {
+			t.Errorf("FindStringSubmatch(%q) = %q, want kind %q and number %q", test.label, match, test.kind, test.number)
+		}
+	}
+}
