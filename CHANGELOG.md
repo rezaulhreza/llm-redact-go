@@ -7,6 +7,24 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- An evaluation against two public synthetic datasets, NVIDIA Nemotron-PII and
+  ai4privacy OpenPII 1.5M, with 10,000 records from each. One runner scores
+  this package and Microsoft Presidio, in a raw view and in an in-scope view,
+  with Presidio also scored at a 0.5 threshold. The method, the per-kind
+  numbers and the limits are in `eval/README.md`.
+
+### Changed
+
+- A run of digits with no phone separator now needs a nearby phone word. Text
+  that held a bare phone number with no such word no longer has that number
+  masked, so a caller that relied on the old rule sees fewer findings. A
+  number with separators is still found unless a label for another field is
+  closer.
+
 ### Fixed
 
 - A social security number shaped value under a label for another identifier,
@@ -93,7 +111,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The `llm-redact` command, with `serve`, `check` and `version`.
 - A shared test corpus in `testdata/cases.json` for ports to other languages.
 
-[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.0...v0.1.1
