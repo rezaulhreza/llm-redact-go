@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
 - An `office` package that redacts Word, Excel and PowerPoint files without
@@ -16,6 +18,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   unless they are a structural id, reference or short index.
 - Office attachments in the gateway are decoded and redacted.
 - `llm-redact check -o` writes a redacted Office document.
+- The README names the check digit behind each identifier.
+
+### Changed
+
+- `llm-redact check` accepts flags after the file name.
 
 ### Security
 
@@ -47,6 +54,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The `llm-redact` command, with `serve`, `check` and `version`.
 - A shared test corpus in `testdata/cases.json` for ports to other languages.
 
-[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/rezaulhreza/llm-redact-go/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rezaulhreza/llm-redact-go/releases/tag/v0.1.0
