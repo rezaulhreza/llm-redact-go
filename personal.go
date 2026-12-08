@@ -248,8 +248,6 @@ func (st *scan) phones() {
 		}
 
 		text := st.turns[turn].text
-		askedForAccount := st.factsOf(turn).has(keywordAccount)
-
 		for _, each := range st.runsOf(turn) {
 			length := 0
 			for _, number := range each.tokens {
@@ -283,7 +281,7 @@ func (st *scan) phones() {
 				continue
 			}
 
-			if askedForAccount && answersAccount(text, start) {
+			if !each.plus && !phoneFieldAllows(text, start, !unformatted(candidate)) {
 				continue
 			}
 

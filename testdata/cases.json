@@ -1288,6 +1288,39 @@
     "blocked": false
   },
   {
+    "name": "bare number with no phone word is not a phone",
+    "input": "The reference is 02079460958.",
+    "output": "The reference is 02079460958.",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "record number is not a phone",
+    "input": "Medical Record Number: 0013572468",
+    "output": "Medical Record Number: 0013572468",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "bare number after a phone word",
+    "input": "Mobile 07700900123",
+    "output": "Mobile [PHONE_1]",
+    "findings": [
+      {
+        "kind": "phone",
+        "label": "[PHONE_1]"
+      }
+    ],
+    "blocked": false
+  },
+  {
+    "name": "customer id is not a phone",
+    "input": "Customer ID: 07700-900123",
+    "output": "Customer ID: 07700-900123",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "date after an account number is not the account number",
     "input": "Account number 12345678, effective 15.08.2026.",
     "output": "Account number [ACCOUNT_NUMBER_1], effective 15.08.2026.",

@@ -146,6 +146,64 @@ func TestPhonesAreNotCoordinates(t *testing.T) {
 	}
 }
 
+// TestPhonesNeedAContextWhenBare checks that a run of digits with no phone
+// separator needs a phone word, and that a label for another field keeps a
+// number that has a separator too.
+func TestPhonesNeedAContextWhenBare(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "a bare number with no phone word",
+			input: "The reference is 02079460958.",
+			want:  "The reference is 02079460958.",
+		},
+		{
+			name:  "a bare number after a record label",
+			input: "Medical Record Number: 0013572468",
+			want:  "Medical Record Number: 0013572468",
+		},
+		{
+			name:  "a bare number after a phone word",
+			input: "Mobile 07700900123",
+			want:  "Mobile [PHONE_1]",
+		},
+		{
+			name:  "a separated number after a customer label",
+			input: "Customer ID: 07700-900123",
+			want:  "Customer ID: 07700-900123",
+		},
+		{
+			name:  "a separated number after a reference label",
+			input: "Ref: 07700 900123",
+			want:  "Ref: 07700 900123",
+		},
+		{
+			name:  "a separated number after a phone word",
+			input: "Call 07700-900123.",
+			want:  "Call [PHONE_1].",
+		},
+		{
+			name:  "a customer team rather than a customer label",
+			input: "Contact our customer service team at 0492 385 176.",
+			want:  "Contact our customer service team at [PHONE_1].",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := mustText(t, test.input); got != test.want {
+				t.Errorf("Text(%q) = %q, want %q", test.input, got, test.want)
+			}
+		})
+	}
+}
+
 // TestPhonesAreNotAccountNumbers checks that a reference after an account
 // question is left to the account rule, and that a phone number later in the
 // same sentence is still found.

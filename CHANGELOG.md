@@ -20,6 +20,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   the whole number is found.
 - A latitude and a longitude, such as 51.5074, -0.1278, are no longer reported
   as a phone number.
+- A run of digits with no phone separator of its own needs a phone word near
+  it, such as "phone", "call" or "fax". A label for another field, such as an
+  account, a record or a customer number, keeps a number that has separators
+  too.
 - A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
   a phone number.
 - A number written after an account label is no longer reported as a phone
