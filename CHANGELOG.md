@@ -27,6 +27,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   it, such as "phone", "call" or "fax". A label for another field, such as an
   account, a record or a customer number, keeps a number that has separators
   too.
+- An account number is no longer read from the next field of a form, such as a
+  routing number or a customer ID. The answer stops at a line break, a semicolon,
+  a pipe, a colon or a word that names another field.
 - A range of dates, such as "01.02.2020 - 03.04.2021", is no longer reported as
   a phone number.
 - A number written after an account label is no longer reported as a phone

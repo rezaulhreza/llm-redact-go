@@ -1,5 +1,7 @@
 package redact
 
+import "strings"
+
 // A value is often written after a label that names the field it belongs to,
 // as in "Account Number: 12345678" or "SSN 123-45-6789". The phone and social
 // security rules use that label to reject a number that the text says is
@@ -162,4 +164,58 @@ func unformatted(value string) bool {
 	}
 
 	return true
+}
+
+// stopAtField cuts an answer window at the first boundary between fields, so
+// that the answer to a question never runs on into the next field of a form.
+// The leading punctuation of the answer, such as a colon or a table pipe, is
+// dropped first, and the returned offset is the number of bytes dropped.
+func stopAtField(window string) (string, int) {
+	start := 0
+	for start < len(window) && strings.IndexByte(" \t:*_#|", window[start]) >= 0 {
+		start++
+	}
+
+	window = window[start:]
+
+	end := len(window)
+	for index := range len(window) {
+		if window[index] == '\n' || window[index] == '\r' || window[index] == ';' ||
+			window[index] == '|' || window[index] == ':' {
+			end = index
+
+			break
+		}
+	}
+
+	if cut := fieldWordAt(window); cut >= 0 && cut < end {
+		end = cut
+	}
+
+	return window[:end], start
+}
+
+// fieldWordAt returns the offset of the first word in window that names a
+// field other than the one the question asked for, or -1.
+func fieldWordAt(window string) int {
+	for index := 0; index < len(window); {
+		if !isWordByte(window[index]) {
+			index++
+
+			continue
+		}
+
+		begin := index
+		for index < len(window) && isWordByte(window[index]) {
+			index++
+		}
+
+		word := window[begin:index]
+		if hasPrefixFold(word, "routing") || hasPrefixFold(word, "customer") ||
+			hasPrefixFold(word, "sort") {
+			return begin
+		}
+	}
+
+	return -1
 }

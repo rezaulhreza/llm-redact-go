@@ -119,6 +119,48 @@ func TestAccountNumbersAreNotDates(t *testing.T) {
 	})
 }
 
+// TestAccountNumbersStopAtTheNextField checks that the answer to an account
+// question does not run on into the next field of a form.
+func TestAccountNumbersStopAtTheNextField(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "a new line and a customer label",
+			input: "Account Number: WB-42\nCustomer ID: 86420975",
+			want:  "Account Number: WB-42\nCustomer ID: 86420975",
+		},
+		{
+			name:  "a routing label on the same line",
+			input: "Account Number: WB-42 Routing Number: 986420975",
+			want:  "Account Number: WB-42 Routing Number: 986420975",
+		},
+		{
+			name:  "a table row",
+			input: "| Account Number | WB-42 | Customer ID | 86420975 |",
+			want:  "| Account Number | WB-42 | Customer ID | 86420975 |",
+		},
+		{
+			name:  "an account number and nothing else",
+			input: "My account number is 12345678",
+			want:  "My account number is [ACCOUNT_NUMBER_1]",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := mustText(t, test.input); got != test.want {
+				t.Errorf("Text(%q) = %q, want %q", test.input, got, test.want)
+			}
+		})
+	}
+}
+
 // TestAKindIsNotLabelledTwice checks that a second pass over text that this
 // session already redacted changes nothing.
 func TestAKindIsNotLabelledTwice(t *testing.T) {

@@ -1354,6 +1354,27 @@
     "blocked": false
   },
   {
+    "name": "account number stops at the next line",
+    "input": "Account Number: WB-42\nCustomer ID: 86420975",
+    "output": "Account Number: WB-42\nCustomer ID: 86420975",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "account number stops at the routing label",
+    "input": "Account Number: WB-42 Routing Number: 986420975",
+    "output": "Account Number: WB-42 Routing Number: 986420975",
+    "findings": [],
+    "blocked": false
+  },
+  {
+    "name": "account number stops at the next table cell",
+    "input": "| Account Number | WB-42 | Customer ID | 86420975 |",
+    "output": "| Account Number | WB-42 | Customer ID | 86420975 |",
+    "findings": [],
+    "blocked": false
+  },
+  {
     "name": "social security number is not cut from a phone number",
     "input": "SSN on file, call 0207 946 0958",
     "output": "SSN on file, call [PHONE_1]",

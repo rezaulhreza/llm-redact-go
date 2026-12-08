@@ -29,6 +29,9 @@ type request struct {
 	words    []keyword
 	question *regexp.Regexp
 	finders  []finder
+	// stopsAtField ends the answer window at the first boundary between
+	// fields, so that a value is not read from the next field of a form.
+	stopsAtField bool
 }
 
 // How far after a question this package looks for the answer, and how much of
@@ -82,8 +85,9 @@ var requests = []request{
 		// "account number" or "acc no", six to twelve digits. A date after
 		// the question is not the answer, as in "account number 12345678,
 		// effective 15.08.2026".
-		words:   []keyword{keywordAccount},
-		finders: []finder{accountNumberFinder},
+		words:        []keyword{keywordAccount},
+		finders:      []finder{accountNumberFinder},
+		stopsAtField: true,
 	},
 	{
 		kind: Email,
@@ -259,6 +263,11 @@ func (st *scan) askedInTurn(asked request, turn int) {
 	for _, question := range asked.question.FindAllStringIndex(text, -1) {
 		after := question[1]
 		region := st.windowAfter(turn, after, requestWindow)
+
+		shift := 0
+		if asked.stopsAtField {
+			region, shift = stopAtField(region)
+		}
 		// A label that this session wrote means the value is already
 		// redacted, so the answer is not looked at again. A label the user
 		// typed does not count, because the session does not know its value.
@@ -267,7 +276,7 @@ func (st *scan) askedInTurn(asked request, turn int) {
 		}
 
 		if found, ok := firstAnswer(region, asked.finders); ok {
-			st.claim(turn, after+found.start, after+found.end, asked.kind, found.value)
+			st.claim(turn, after+shift+found.start, after+shift+found.end, asked.kind, found.value)
 			continue
 		}
 
@@ -299,6 +308,12 @@ func (st *scan) answerInNextTurn(asked request, turn int) {
 	}
 
 	next := st.windowAfter(turn+1, 0, answerWindow)
+
+	shift := 0
+	if asked.stopsAtField {
+		next, shift = stopAtField(next)
+	}
+
 	if st.wroteLabelIn(asked.kind, slice(st.turns[turn+1].text, 0, answerWindow)) {
 		return
 	}
@@ -308,7 +323,7 @@ func (st *scan) answerInNextTurn(asked request, turn int) {
 		return
 	}
 
-	st.claim(turn+1, found.start, found.end, asked.kind, found.value)
+	st.claim(turn+1, shift+found.start, shift+found.end, asked.kind, found.value)
 }
 
 // spokenEmailFinder finds the first address written as speech-to-text writes
